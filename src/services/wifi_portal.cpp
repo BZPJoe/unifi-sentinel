@@ -1,0 +1,456 @@
+#include "services/wifi_portal.h"
+
+#include <ESPmDNS.h>
+#include <Preferences.h>
+#include <WiFi.h>
+#include <WiFiManager.h>
+#include <esp_system.h>
+
+#include <cstdio>
+
+#include "config.h"
+#include "services/settings.h"
+
+extern "C" {
+extern const uint8_t _binary_data_horton_web_logo_png_start[] asm(
+    "_binary_data_horton_web_logo_png_start");
+extern const uint8_t _binary_data_horton_web_logo_png_end[] asm(
+    "_binary_data_horton_web_logo_png_end");
+}
+
+namespace services {
+namespace {
+
+WiFiManager manager;
+bool managerConfigured = false;
+bool lanPortalStarted = false;
+bool settingsChanged = false;
+bool refreshRequested = false;
+bool updateRequested = false;
+String updaterStatus = "Automatic GitHub updates enabled";
+UnifiSnapshot telemetry;
+
+char hostValue[65] = {};
+char keyValue[193] = {};
+char siteValue[65] = {};
+char pollValue[5] = {};
+char brightnessValue[5] = {};
+char latencyValue[5] = {};
+
+constexpr char kHostAttrs[] =
+    "maxlength=64 autocapitalize=off autocorrect=off spellcheck=false";
+constexpr char kKeyAttrs[] =
+    "type=password maxlength=192 autocomplete=new-password autocapitalize=off "
+    "autocorrect=off spellcheck=false";
+constexpr char kSiteAttrs[] =
+    "maxlength=64 autocapitalize=off autocorrect=off spellcheck=false";
+constexpr char kPollAttrs[] = "type=number min=5 max=300 step=1";
+constexpr char kBrightnessAttrs[] = "type=number min=20 max=255 step=5";
+constexpr char kLatencyAttrs[] = "type=number min=10 max=999 step=5";
+
+WiFiManagerParameter hostParam("sentinel_host", "UniFi console IP / hostname",
+                               hostValue, 64, kHostAttrs);
+WiFiManagerParameter keyParam("sentinel_key", "Read-only API key", keyValue,
+                              192, kKeyAttrs);
+WiFiManagerParameter siteParam("sentinel_site", "Site ID (blank = auto)",
+                               siteValue, 64, kSiteAttrs);
+WiFiManagerParameter pollParam("sentinel_poll", "Refresh interval (seconds)",
+                               pollValue, 4, kPollAttrs);
+WiFiManagerParameter brightnessParam("sentinel_bright", "Screen brightness",
+                                     brightnessValue, 4, kBrightnessAttrs);
+WiFiManagerParameter latencyParam("sentinel_warn", "WAN warning (ms)",
+                                  latencyValue, 4, kLatencyAttrs);
+
+constexpr char kPortalCss[] = R"css(
+html{background:#000;color-scheme:dark}
+:root{--cyan:#28cfff;--cyan2:#9beaff;--blue:#0b557b;--green:#45ed72;--amber:#ffbd22;--red:#ff665e;--steel:#7c858b}
+*{box-sizing:border-box}
+body{min-height:100vh;margin:0;color:#f1f5f7;background:radial-gradient(circle at 50% -15%,#28343b 0,#0b1013 34%,#000 75%);font-family:Arial,Helvetica,sans-serif}
+.wrap{width:calc(100% - 28px);max-width:570px;margin:0 auto;padding:24px 0 58px}
+.wrap>h1,.wrap>h3{color:#fff;letter-spacing:.08em;text-transform:uppercase}
+.hero{position:relative;overflow:hidden;padding:22px 20px 20px;margin-bottom:20px;border:1px solid #68737a;border-radius:15px;background:linear-gradient(145deg,#20272b,#070a0c 58%,#141a1e);box-shadow:0 16px 42px #000,inset 0 1px 0 #5d6870;text-align:center}
+.hero:after{content:"";position:absolute;top:-70%;bottom:-70%;left:-40%;width:25%;transform:rotate(18deg);background:linear-gradient(90deg,transparent,#fff2,transparent);animation:shine 7s ease-in-out infinite}
+.hero-logo{display:block;width:min(100%,360px);height:auto;margin:0 auto 9px;filter:drop-shadow(0 5px 11px #000)}
+.hero h1{margin:7px 0 4px;color:#fff;font-size:1.62rem;letter-spacing:.15em;text-transform:uppercase;text-shadow:0 1px 0 #7f8990}
+.hero p{margin:0;color:var(--cyan2);font-size:.71rem;font-weight:800;letter-spacing:.18em;text-transform:uppercase}
+.scope{position:relative;width:116px;height:116px;margin:18px auto 4px;border:1px solid #278cb6;border-radius:50%;background:repeating-radial-gradient(circle,#0000 0 16px,#0b4562 17px,#0000 18px),linear-gradient(#0000 49%,#075078 50%,#0000 52%),linear-gradient(90deg,#0000 49%,#075078 50%,#0000 52%),#01070b;box-shadow:inset 0 0 28px #000,0 0 22px #0ac8ff3d}
+.scope:before{content:"";position:absolute;left:50%;bottom:50%;width:2px;height:48%;transform-origin:50% 100%;background:linear-gradient(to top,var(--cyan),#d8f8ff);box-shadow:0 0 9px var(--cyan);animation:sweep 3.2s linear infinite}
+.scope:after{content:"";position:absolute;left:50%;top:50%;width:9px;height:9px;transform:translate(-50%,-50%);border-radius:50%;background:var(--green);box-shadow:0 0 13px var(--green)}
+@keyframes sweep{to{transform:rotate(360deg)}}
+@keyframes shine{0%,60%{left:-40%}85%,100%{left:130%}}
+.card{padding:18px;margin:0 0 20px;border:1px solid #626d74;border-radius:13px;background:linear-gradient(145deg,#1b2226,#070a0c 58%,#11171a);box-shadow:0 14px 35px #000,inset 0 1px 0 #48535a}
+.card h2{margin:0 0 4px;color:#fff;font-size:1.12rem;letter-spacing:.09em;text-transform:uppercase}
+.kicker{margin:0 0 16px;color:#929ea5;font-size:.78rem;line-height:1.4}
+.health{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 14px;margin:0 0 13px;border:1px solid #244b5e;border-radius:9px;background:#02090d}
+.health small{display:block;color:#7c929d;font-size:.65rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
+.health strong{display:block;margin-top:3px;color:var(--green);font-size:1.27rem;letter-spacing:.1em;text-transform:uppercase}
+.pulse{width:11px;height:11px;border-radius:50%;background:var(--green);box-shadow:0 0 16px var(--green)}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.metric{min-width:0;padding:11px 8px;border:1px solid #34424a;border-radius:8px;background:linear-gradient(#121a1f,#05080a);text-align:center}
+.metric span{display:block;color:#7f929c;font-size:.61rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.metric strong{display:block;margin-top:5px;color:var(--cyan2);font-size:1.14rem;white-space:nowrap}
+label{display:block;margin:12px 0 5px;color:#dbe3e7;font-size:.74rem;font-weight:800;letter-spacing:.075em;text-transform:uppercase}
+input,select{display:block;width:100%;height:45px;padding:9px 11px;margin:0;color:#fff;background:#0c1114;border:1px solid #64717a;border-radius:7px;font-size:1rem;outline:none}
+input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 2px #20c9ff33}
+.help{margin:6px 0 0;color:#74838b;font-size:.7rem;line-height:1.4}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button,.button{display:block;width:100%;min-height:47px;padding:0 14px;margin:13px 0 0;color:#050708!important;background:linear-gradient(145deg,#fff,#9ba4a9 46%,#eef1f2 72%,#6e777d);border:1px solid #f5f7f8;border-radius:8px;font-size:.86rem;font-weight:900;line-height:47px;letter-spacing:.05em;text-align:center;text-decoration:none;text-transform:uppercase;text-shadow:0 1px 0 #fff;box-shadow:inset 0 1px 0 #fff,0 6px 17px #000;cursor:pointer}
+button.danger{color:#210606!important;background:linear-gradient(145deg,#ffd8d4,#c77b74 48%,#f8d2cf);border-color:#ffd8d4}
+.notice{padding:10px 12px;margin:13px 0 0;border-left:3px solid var(--cyan);background:#071116;color:#9fb4be;font-size:.75rem;line-height:1.45}
+.system{display:grid;grid-template-columns:1fr 1.3fr;margin:0}
+.system dt,.system dd{padding:9px 7px;margin:0;border-bottom:1px solid #283238;overflow-wrap:anywhere}
+.system dt{color:#89969e;font-size:.71rem;font-weight:800;text-transform:uppercase}
+.system dd{color:#fff;font-size:.82rem}
+.actions{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.actions .button,.actions button{margin-top:0}
+.foot{color:#69777e;font-size:.68rem;line-height:1.45;text-align:center}
+.portal-back{position:sticky;top:12px;z-index:10;display:block;width:100%;padding:12px 14px;margin:0 0 18px;color:#050708!important;background:linear-gradient(145deg,#fff,#9ba4a9 46%,#eef1f2 72%,#6e777d);border:1px solid #f5f7f8;border-radius:8px;font-size:.86rem;font-weight:900;letter-spacing:.05em;text-align:center;text-decoration:none;text-transform:uppercase;text-shadow:0 1px 0 #fff;box-shadow:inset 0 1px 0 #fff,0 6px 17px #000}
+.subpage-hero{position:relative;overflow:hidden;display:grid;grid-template-columns:1fr 68px;gap:15px;align-items:center;padding:18px;margin:0 0 20px;border:1px solid #68737a;border-radius:13px;background:linear-gradient(145deg,#20272b,#070a0c 58%,#141a1e);box-shadow:0 16px 42px #000,inset 0 1px 0 #5d6870}
+.subpage-hero img{display:block;width:100%;max-width:300px;height:auto;filter:drop-shadow(0 5px 10px #000)}
+.subpage-hero h1{margin:8px 0 4px;color:#fff;font-size:1.16rem;letter-spacing:.12em;text-transform:uppercase}
+.subpage-hero p{margin:0;color:var(--cyan2);font-size:.67rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+.mini-scope{position:relative;width:58px;height:58px;border:1px solid #278cb6;border-radius:50%;background:repeating-radial-gradient(circle,#0000 0 9px,#0b4562 10px,#0000 11px),linear-gradient(#0000 49%,#075078 50%,#0000 52%),linear-gradient(90deg,#0000 49%,#075078 50%,#0000 52%),#01070b;box-shadow:inset 0 0 18px #000,0 0 14px #0ac8ff3d}
+.mini-scope:before{content:"";position:absolute;left:50%;bottom:50%;width:1px;height:47%;transform-origin:50% 100%;background:linear-gradient(to top,var(--cyan),#d8f8ff);box-shadow:0 0 7px var(--cyan);animation:sweep 3.2s linear infinite}
+.mini-scope:after{content:"";position:absolute;left:50%;top:50%;width:5px;height:5px;transform:translate(-50%,-50%);border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+.saved{color:var(--green)}
+.error{color:var(--red)!important}.warn{color:var(--amber)!important}
+.wrap>form{padding:0;margin:0 0 12px}.wrap>form>button{margin:0}
+a{color:var(--cyan2)}
+.msg{color:#dfe5e8;background:#071015;border-color:#34434a;border-left-color:var(--cyan)}
+@media(prefers-reduced-motion:reduce){.scope:before,.hero:after{animation:none}}
+@media(max-width:470px){.metrics{grid-template-columns:repeat(2,1fr)}.grid2,.actions{grid-template-columns:1fr}.hero h1{font-size:1.28rem}.card{padding:14px}.subpage-hero{grid-template-columns:1fr 52px;padding:14px}.mini-scope{width:48px;height:48px}.subpage-hero h1{font-size:1rem}}
+)css";
+
+constexpr char kPortalScript[] = R"js(
+document.addEventListener('DOMContentLoaded',function(){
+  const path=location.pathname;
+  if(path==='/'||path==='')return;
+  const wrap=document.querySelector('.wrap');
+  if(!wrap||document.querySelector('.subpage-hero'))return;
+  let title='Sentinel Settings';
+  if(path==='/wifi'||path==='/0wifi')title='Network & Sentinel Settings';
+  else if(path==='/info')title='System Information';
+  const back=document.createElement('a');
+  back.className='portal-back';back.href='/';back.textContent='\u2190 Back to UniFi Sentinel';
+  const hero=document.createElement('section');hero.className='subpage-hero';
+  hero.innerHTML='<div><img src="/horton-logo.png" width="360" height="120" alt="Horton Systems"><h1>'+title+'</h1><p>UniFi Network Operations Display</p></div><div class="mini-scope" aria-hidden="true"></div>';
+  wrap.insertBefore(hero,wrap.firstChild);wrap.insertBefore(back,hero);
+});
+)js";
+
+constexpr char kCustomHead[] =
+    "<link rel='stylesheet' href='/sentinel-ui.css?v=3'>"
+    "<script defer src='/sentinel-ui.js?v=3'></script>";
+
+constexpr char kPageStart[] = R"html(<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="format-detection" content="telephone=no"><title>UniFi Sentinel</title>
+<link rel="stylesheet" href="/sentinel-ui.css?v=3"><script defer src="/sentinel-ui.js?v=3"></script></head><body><main class="wrap">
+<section class="hero"><img class="hero-logo" src="/horton-logo.png" width="360" height="120" alt="Horton Systems"><h1>UniFi Sentinel</h1>
+<p>Network Operations Display</p><div class="scope" aria-hidden="true"></div></section>
+)html";
+
+constexpr char kPageEnd[] = R"html(
+<section class="card"><h2>Device controls</h2><p class="kicker">Network and recovery controls for this display.</p>
+<div class="actions"><a class="button" href="/wifi">Configure Wi-Fi</a>
+<form action="/sentinel/refresh" method="post"><button type="submit">Refresh now</button></form>
+<form action="/sentinel/update-check" method="post"><button type="submit">Check updates</button></form></div>
+<form action="/sentinel/reset" method="post" onsubmit="return confirm('Erase Wi-Fi and Sentinel settings?')"><button class="danger" type="submit">Factory reset display</button></form></section>
+<p class="foot">The API key is stored only on this ESP32 and is never shown back in the browser. Use a read-only UniFi Network API key.</p>
+</main><script>
+async function updateStatus(){try{const r=await fetch('/sentinel/status',{cache:'no-store'});const s=await r.json();
+document.getElementById('health').textContent=s.health;document.getElementById('health').className=s.health==='NOMINAL'?'':'warn';
+document.getElementById('clients').textContent=s.clients;document.getElementById('aps').textContent=s.ap;document.getElementById('switches').textContent=s.sw;document.getElementById('gateways').textContent=s.gw;document.getElementById('wan').textContent=s.wan;
+}catch(e){}}setInterval(updateStatus,5000);setTimeout(updateStatus,700);
+</script></body></html>)html";
+
+String htmlEscape(String value) {
+  value.replace("&", "&amp;");
+  value.replace("<", "&lt;");
+  value.replace(">", "&gt;");
+  value.replace("\"", "&quot;");
+  value.replace("'", "&#39;");
+  return value;
+}
+
+String jsonEscape(String value) {
+  value.replace("\\", "\\\\");
+  value.replace("\"", "\\\"");
+  value.replace("\n", "\\n");
+  value.replace("\r", "");
+  return value;
+}
+
+const char* healthText() {
+  if (WiFi.status() != WL_CONNECTED) return "WIFI OFF";
+  if (!settingsHasApiKey()) return "CONFIGURE";
+  if (!telemetry.valid) return telemetry.error.isEmpty() ? "CONNECTING" : "API ERROR";
+  if (!telemetry.apiReachable) return "DEGRADED";
+  const SentinelSettings settings = settingsGet();
+  if (telemetry.deviceTotal > 0 &&
+      telemetry.deviceOnline != telemetry.deviceTotal) return "DEGRADED";
+  if (telemetry.wanLatencyMs >= 0 &&
+      telemetry.wanLatencyMs > settings.latencyWarnMs) return "DEGRADED";
+  return "NOMINAL";
+}
+
+void refreshParamValues() {
+  const SentinelSettings settings = settingsGet();
+  snprintf(hostValue, sizeof(hostValue), "%s", settings.consoleHost.c_str());
+  keyValue[0] = '\0';
+  snprintf(siteValue, sizeof(siteValue), "%s", settings.siteId.c_str());
+  snprintf(pollValue, sizeof(pollValue), "%u", settings.pollSeconds);
+  snprintf(brightnessValue, sizeof(brightnessValue), "%u", settings.brightness);
+  snprintf(latencyValue, sizeof(latencyValue), "%u", settings.latencyWarnMs);
+  hostParam.setValue(hostValue, 64);
+  keyParam.setValue(keyValue, 192);
+  siteParam.setValue(siteValue, 64);
+  pollParam.setValue(pollValue, 4);
+  brightnessParam.setValue(brightnessValue, 4);
+  latencyParam.setValue(latencyValue, 4);
+}
+
+bool saveValues(const String& host, const String& key, const String& site,
+                long poll, long brightness, long latency) {
+  SentinelSettings settings = settingsGet();
+  settings.consoleHost = host;
+  if (!key.isEmpty()) settings.apiKey = key;
+  settings.siteId = site;
+  settings.pollSeconds = static_cast<uint16_t>(poll);
+  settings.brightness = static_cast<uint8_t>(brightness);
+  settings.latencyWarnMs = static_cast<uint16_t>(latency);
+  if (!settingsSave(settings)) return false;
+  refreshParamValues();
+  settingsChanged = true;
+  refreshRequested = true;
+  return true;
+}
+
+void onParamsSaved() {
+  saveValues(hostParam.getValue(), keyParam.getValue(), siteParam.getValue(),
+             String(pollParam.getValue()).toInt(),
+             String(brightnessParam.getValue()).toInt(),
+             String(latencyParam.getValue()).toInt());
+}
+
+void sendHomePage() {
+  if (!manager.server) return;
+  const SentinelSettings settings = settingsGet();
+  manager.server->sendHeader("Cache-Control", "no-store, max-age=0");
+  manager.server->setContentLength(CONTENT_LENGTH_UNKNOWN);
+  manager.server->send(200, "text/html; charset=utf-8", "");
+  manager.server->sendContent_P(kPageStart, sizeof(kPageStart) - 1);
+
+  String live;
+  live.reserve(1400);
+  live += "<section class='card'><h2>Live network</h2><p class='kicker'>Current telemetry from the UniFi Network API.</p>";
+  live += "<div class='health'><div><small>System status</small><strong id='health'>";
+  live += healthText();
+  live += "</strong></div><span class='pulse'></span></div><div class='metrics'>";
+  live += "<div class='metric'><span>Clients</span><strong id='clients'>" +
+          String(telemetry.valid ? telemetry.clientTotal : 0) + "</strong></div>";
+  live += "<div class='metric'><span>Access points</span><strong id='aps'>" +
+          String(telemetry.apOnline) + "/" + String(telemetry.apTotal) + "</strong></div>";
+  live += "<div class='metric'><span>Switches</span><strong id='switches'>" +
+          String(telemetry.switchOnline) + "/" + String(telemetry.switchTotal) + "</strong></div>";
+  live += "<div class='metric'><span>Gateways</span><strong id='gateways'>" +
+          String(telemetry.gatewayOnline) + "/" + String(telemetry.gatewayTotal) + "</strong></div>";
+  live += "<div class='metric'><span>WAN latency</span><strong id='wan'>";
+  live += telemetry.wanLatencyMs >= 0 ? String(telemetry.wanLatencyMs) + " ms" : "-- ms";
+  live += "</strong></div><div class='metric'><span>Devices</span><strong>" +
+          String(telemetry.deviceOnline) + "/" + String(telemetry.deviceTotal) + "</strong></div></div>";
+  if (!telemetry.error.isEmpty()) {
+    live += "<div class='notice'>" + htmlEscape(telemetry.error) + "</div>";
+  }
+  live += "</section>";
+  manager.server->sendContent(live);
+
+  String form;
+  form.reserve(2400);
+  form += "<section class='card'><h2>Sentinel settings</h2><p class='kicker'>Change the console connection, refresh rate, and display behavior.</p>";
+  form += "<form action='/sentinel/save' method='post'>";
+  form += "<label for='host'>UniFi console IP or hostname</label><input id='host' name='host' maxlength='64' value='" + htmlEscape(settings.consoleHost) + "' required>";
+  form += "<p class='help'>Local console only; for example 192.168.1.1.</p>";
+  form += "<label for='key'>Read-only API key</label><input id='key' name='key' type='password' maxlength='192' autocomplete='new-password' placeholder='";
+  form += settings.apiKey.isEmpty() ? "Paste the API key" : "Saved — enter a value only to replace it";
+  form += "'><p class='help'><span class='saved'>";
+  form += settings.apiKey.isEmpty() ? "No key saved." : "A key is saved locally on the device.";
+  form += "</span></p>";
+  form += "<label for='site'>Site ID</label><input id='site' name='site' maxlength='64' value='" + htmlEscape(settings.siteId) + "' placeholder='Auto-detect'><p class='help'>Leave blank to use the first Network site returned by the console.</p>";
+  form += "<div class='grid2'><div><label for='poll'>Refresh seconds</label><input id='poll' name='poll' type='number' min='5' max='300' step='1' value='" + String(settings.pollSeconds) + "'></div>";
+  form += "<div><label for='bright'>Brightness</label><input id='bright' name='bright' type='number' min='20' max='255' step='5' value='" + String(settings.brightness) + "'></div></div>";
+  form += "<label for='warn'>WAN latency warning (ms)</label><input id='warn' name='warn' type='number' min='10' max='999' step='5' value='" + String(settings.latencyWarnMs) + "'>";
+  form += "<button class='primary' type='submit'>Save and apply</button></form></section>";
+  manager.server->sendContent(form);
+
+  String system;
+  system.reserve(1000);
+  system += "<section class='card'><h2>System</h2><p class='kicker'>Connection and firmware information.</p><dl class='system'>";
+  system += "<dt>Wi-Fi</dt><dd>" + htmlEscape(WiFi.SSID().isEmpty() ? String("Setup access point") : WiFi.SSID()) + "</dd>";
+  system += "<dt>IP address</dt><dd>" + (WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String(config::kPortalIp)) + "</dd>";
+  system += "<dt>Browser address</dt><dd>http://unifi-sentinel.local</dd>";
+  system += "<dt>Firmware</dt><dd>" + String(config::kFirmwareVersion) + "</dd>";
+  system += "<dt>Updates</dt><dd>" + htmlEscape(updaterStatus) + "</dd>";
+  system += "<dt>API key</dt><dd>" + String(settings.apiKey.isEmpty() ? "Not configured" : "Saved (hidden)") + "</dd>";
+  system += "</dl></section>";
+  manager.server->sendContent(system);
+  manager.server->sendContent_P(kPageEnd, sizeof(kPageEnd) - 1);
+  manager.server->sendContent("");
+}
+
+void installRoutes() {
+  if (!manager.server) return;
+  manager.server->on("/", HTTP_GET, sendHomePage);
+  manager.server->on("/sentinel-ui.css", HTTP_GET, []() {
+    manager.server->sendHeader("Cache-Control", "public, max-age=86400");
+    manager.server->send_P(200, PSTR("text/css; charset=utf-8"),
+                           reinterpret_cast<PGM_P>(kPortalCss),
+                           sizeof(kPortalCss) - 1);
+  });
+  manager.server->on("/sentinel-ui.js", HTTP_GET, []() {
+    manager.server->sendHeader("Cache-Control", "public, max-age=86400");
+    manager.server->send_P(200, PSTR("application/javascript; charset=utf-8"),
+                           reinterpret_cast<PGM_P>(kPortalScript),
+                           sizeof(kPortalScript) - 1);
+  });
+  manager.server->on("/horton-logo.png", HTTP_GET, []() {
+    const size_t logoSize = static_cast<size_t>(
+        _binary_data_horton_web_logo_png_end -
+        _binary_data_horton_web_logo_png_start);
+    manager.server->sendHeader("Cache-Control", "public, max-age=86400");
+    manager.server->send_P(
+        200, PSTR("image/png"),
+        reinterpret_cast<PGM_P>(_binary_data_horton_web_logo_png_start),
+        logoSize);
+  });
+  manager.server->on("/sentinel/save", HTTP_POST, []() {
+    if (!saveValues(manager.server->arg("host"), manager.server->arg("key"),
+                    manager.server->arg("site"), manager.server->arg("poll").toInt(),
+                    manager.server->arg("bright").toInt(),
+                    manager.server->arg("warn").toInt())) {
+      manager.server->send(400, "text/plain", "Could not save those settings.");
+      return;
+    }
+    manager.server->sendHeader("Location", "/");
+    manager.server->send(303, "text/plain", "");
+  });
+  manager.server->on("/sentinel/status", HTTP_GET, []() {
+    String json = "{\"health\":\"" + String(healthText()) + "\"";
+    json += ",\"clients\":" + String(telemetry.valid ? telemetry.clientTotal : 0);
+    json += ",\"ap\":\"" + String(telemetry.apOnline) + "/" + String(telemetry.apTotal) + "\"";
+    json += ",\"sw\":\"" + String(telemetry.switchOnline) + "/" + String(telemetry.switchTotal) + "\"";
+    json += ",\"gw\":\"" + String(telemetry.gatewayOnline) + "/" + String(telemetry.gatewayTotal) + "\"";
+    json += ",\"wan\":\"" + String(telemetry.wanLatencyMs >= 0 ? String(telemetry.wanLatencyMs) + " ms" : "-- ms") + "\"";
+    json += ",\"error\":\"" + jsonEscape(telemetry.error) + "\"}";
+    manager.server->sendHeader("Cache-Control", "no-store");
+    manager.server->send(200, "application/json", json);
+  });
+  manager.server->on("/sentinel/refresh", HTTP_POST, []() {
+    refreshRequested = true;
+    manager.server->sendHeader("Location", "/");
+    manager.server->send(303, "text/plain", "");
+  });
+  manager.server->on("/sentinel/update-check", HTTP_POST, []() {
+    updateRequested = true;
+    updaterStatus = "GitHub update check requested";
+    manager.server->sendHeader("Location", "/");
+    manager.server->send(303, "text/plain", "");
+  });
+  manager.server->on("/sentinel/reset", HTTP_POST, []() {
+    manager.server->send(200, "text/html",
+                         "<html><body style='background:#000;color:#fff;font-family:sans-serif;text-align:center;padding:60px'><h2>Sentinel reset</h2><p>The device is restarting in setup mode.</p></body></html>");
+    delay(250);
+    portalResetAndReboot();
+  });
+  manager.server->on("/update", HTTP_ANY, []() {
+    manager.server->send(404, "text/plain", "Manual firmware upload is disabled.");
+  });
+}
+
+void ensureManager() {
+  if (managerConfigured) return;
+  refreshParamValues();
+  manager.setConfigPortalTimeout(config::kWifiPortalTimeoutSec);
+  manager.setAPStaticIPConfig(IPAddress(192, 168, 4, 1),
+                              IPAddress(192, 168, 4, 1),
+                              IPAddress(255, 255, 255, 0));
+  manager.setHostname(config::kPortalHostname);
+  manager.setTitle("Horton UniFi Sentinel");
+  manager.setCustomHeadElement(kCustomHead);
+  manager.setWebServerCallback(installRoutes);
+  manager.setSaveParamsCallback(onParamsSaved);
+  manager.setShowInfoUpdate(false);
+  manager.addParameter(&hostParam);
+  manager.addParameter(&keyParam);
+  manager.addParameter(&siteParam);
+  manager.addParameter(&pollParam);
+  manager.addParameter(&brightnessParam);
+  manager.addParameter(&latencyParam);
+  const char* menu[] = {"wifi", "info", "exit"};
+  manager.setMenu(menu, sizeof(menu) / sizeof(menu[0]));
+  managerConfigured = true;
+}
+
+void startLanPortal() {
+  if (lanPortalStarted || WiFi.status() != WL_CONNECTED) return;
+  manager.setConfigPortalBlocking(false);
+  manager.startWebPortal();
+  lanPortalStarted = true;
+  MDNS.end();
+  if (MDNS.begin(config::kPortalHostname)) MDNS.addService("http", "tcp", 80);
+  Serial.printf("Sentinel settings: http://%s.local or http://%s\n",
+                config::kPortalHostname, WiFi.localIP().toString().c_str());
+}
+
+}  // namespace
+
+bool portalConnect() {
+  ensureManager();
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
+  WiFi.setAutoReconnect(true);
+  const bool connected = manager.autoConnect(config::kPortalApName);
+  if (connected) startLanPortal();
+  return connected;
+}
+
+void portalLoop() {
+  ensureManager();
+  if (WiFi.status() == WL_CONNECTED && !lanPortalStarted) startLanPortal();
+  if (manager.getWebPortalActive() || manager.getConfigPortalActive()) {
+    manager.process();
+  }
+}
+
+void portalUpdateTelemetry(const UnifiSnapshot& snapshot) { telemetry = snapshot; }
+
+bool portalConsumeSettingsChanged() {
+  const bool value = settingsChanged;
+  settingsChanged = false;
+  return value;
+}
+
+bool portalConsumeRefreshRequest() {
+  const bool value = refreshRequested;
+  refreshRequested = false;
+  return value;
+}
+
+bool portalConsumeUpdateRequest() {
+  const bool value = updateRequested;
+  updateRequested = false;
+  return value;
+}
+
+void portalSetUpdaterStatus(const String& status) { updaterStatus = status; }
+
+void portalResetAndReboot() {
+  ensureManager();
+  manager.resetSettings();
+  settingsClear();
+  WiFi.disconnect(true, true);
+  delay(500);
+  ESP.restart();
+}
+
+}  // namespace services

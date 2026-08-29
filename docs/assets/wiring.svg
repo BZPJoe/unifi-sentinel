@@ -1,0 +1,182 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1700" viewBox="0 0 1200 1700" role="img" aria-labelledby="title desc">
+  <title id="title">UniFi Sentinel physical wiring diagram</title>
+  <desc id="desc">Front-view wiring for a seven-pin GC9A01 display and ESP32-C3 Super Mini, with USB-C down and components facing the viewer.</desc>
+  <defs>
+    <radialGradient id="background" cx="50%" cy="0%" r="100%">
+      <stop offset="0" stop-color="#1a3440"/>
+      <stop offset=".45" stop-color="#081216"/>
+      <stop offset="1" stop-color="#000305"/>
+    </radialGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#1d272c"/>
+      <stop offset=".48" stop-color="#070b0e"/>
+      <stop offset="1" stop-color="#11191d"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#fbfcfd"/>
+      <stop offset=".25" stop-color="#7b878d"/>
+      <stop offset=".5" stop-color="#e8edef"/>
+      <stop offset=".76" stop-color="#606b72"/>
+      <stop offset="1" stop-color="#d7dee1"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#173640" stroke-width="1" opacity=".4"/>
+    </pattern>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000" flood-opacity=".86"/>
+    </filter>
+    <filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="1200" height="1700">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <style>
+      .mono{font-family:Menlo,Consolas,monospace;font-weight:700;letter-spacing:1px}
+      .sans{font-family:Arial,Helvetica,sans-serif;font-weight:700}
+      .board-label{font-family:Menlo,Consolas,monospace;font-size:20px;font-weight:700}
+      .display-label{font-family:Menlo,Consolas,monospace;font-size:21px;font-weight:700}
+      .wire{fill:none;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;filter:url(#glow)}
+      .pad{fill:#071014;stroke-width:5}
+    </style>
+  </defs>
+
+  <rect width="1200" height="1700" fill="url(#background)"/>
+  <rect width="1200" height="1700" fill="url(#grid)"/>
+
+  <text x="600" y="62" text-anchor="middle" fill="#9cecff" font-size="36" class="mono">UNIFI SENTINEL · PHYSICAL WIRING</text>
+  <text x="600" y="101" text-anchor="middle" fill="#8b9ba3" font-size="15" class="sans" letter-spacing="2.5">FRONT VIEW · USB-C DOWN · COMPONENTS FACING YOU</text>
+  <g transform="translate(432 122)">
+    <rect width="336" height="38" rx="19" fill="#0a161b" stroke="#33cef8" stroke-width="1.5"/>
+    <text x="168" y="25" text-anchor="middle" fill="#7ee7ff" font-size="14" class="mono">7-PIN GC9A01 · NO BLK PIN</text>
+  </g>
+
+  <!-- Display module -->
+  <g filter="url(#shadow)">
+    <path d="M70 300Q70 252 118 252H436Q484 252 484 300V886Q484 926 444 926H272V776H118Q70 776 70 728Z" fill="url(#panel)" stroke="url(#metal)" stroke-width="3"/>
+  </g>
+  <text x="276" y="296" text-anchor="middle" fill="#eef5f7" font-size="23" class="mono">GC9A01 DISPLAY</text>
+  <text x="276" y="326" text-anchor="middle" fill="#63dfff" font-size="12" class="sans" letter-spacing="2">MATCH THE PRINTED PIN LABELS</text>
+
+  <circle cx="196" cy="612" r="126" fill="#01070a" stroke="#36d3ff" stroke-width="4"/>
+  <circle cx="196" cy="612" r="101" fill="none" stroke="#0c5a79" stroke-width="2"/>
+  <circle cx="196" cy="612" r="76" fill="none" stroke="#43eb78" stroke-width="13" stroke-dasharray="9 6"/>
+  <path d="M128 612H264M196 544V680" stroke="#0b6282" stroke-width="2"/>
+  <text x="196" y="603" text-anchor="middle" fill="#4bed7d" font-size="25" class="mono">NOMINAL</text>
+  <text x="196" y="635" text-anchor="middle" fill="#80e8ff" font-size="13" class="mono">240×240</text>
+  <text x="196" y="735" text-anchor="middle" fill="#718791" font-size="12" class="sans" letter-spacing="1.6">BACK / PIN SIDE</text>
+
+  <!-- Seven-pin display header -->
+  <rect x="300" y="350" width="166" height="508" rx="18" fill="#03090c" stroke="#3d4b52" stroke-width="3"/>
+  <text x="383" y="382" text-anchor="middle" fill="#82949c" font-size="12" class="sans" letter-spacing="2">DISPLAY HEADER</text>
+  <g fill="#0b1317" stroke="#37484f" stroke-width="1.5">
+    <rect x="316" y="401" width="130" height="42" rx="8"/>
+    <rect x="316" y="469" width="130" height="42" rx="8"/>
+    <rect x="316" y="537" width="130" height="42" rx="8"/>
+    <rect x="316" y="605" width="130" height="42" rx="8"/>
+    <rect x="316" y="673" width="130" height="42" rx="8"/>
+    <rect x="316" y="741" width="130" height="42" rx="8"/>
+    <rect x="316" y="809" width="130" height="42" rx="8"/>
+  </g>
+  <g text-anchor="middle" class="display-label">
+    <text x="374" y="429" fill="#dce4e7">GND</text>
+    <text x="374" y="497" fill="#ff8989">VCC</text>
+    <text x="374" y="565" fill="#ffe276">SCL</text>
+    <text x="374" y="633" fill="#c49aff">SDA</text>
+    <text x="374" y="701" fill="#7bbdff">DC</text>
+    <text x="374" y="769" fill="#84efaa">CS</text>
+    <text x="374" y="837" fill="#ffad83">RST</text>
+  </g>
+
+  <!-- ESP32-C3 physical board -->
+  <g filter="url(#shadow)">
+    <rect x="702" y="245" width="326" height="724" rx="38" fill="#0b222b" stroke="url(#metal)" stroke-width="3"/>
+  </g>
+  <text x="865" y="216" text-anchor="middle" fill="#eef5f7" font-size="23" class="mono">ESP32-C3 SUPER MINI</text>
+  <text x="865" y="238" text-anchor="middle" fill="#63dfff" font-size="11" class="sans" letter-spacing="1.7">PIN LOCATIONS SHOWN FROM THE FRONT</text>
+  <path d="M796 245V306H828V274H858V306H890V274H920V306H951V245" fill="#29343a" stroke="#465157" stroke-width="2"/>
+  <rect x="788" y="345" width="154" height="158" rx="15" fill="#071216" stroke="#66747a" stroke-width="2"/>
+  <path d="M813 376H917M813 401H917M813 426H917M813 451H886" stroke="#185c74" stroke-width="6"/>
+  <rect x="807" y="586" width="116" height="102" rx="12" fill="#b9c2c6" stroke="#f2f5f6" stroke-width="2"/>
+  <circle cx="865" cy="755" r="28" fill="#b9c2c6"/>
+  <rect x="806" y="892" width="118" height="77" rx="16" fill="#252e33" stroke="#4f5b61" stroke-width="3"/>
+  <rect x="832" y="915" width="66" height="31" rx="8" fill="#05090b"/>
+  <text x="865" y="1010" text-anchor="middle" fill="#94a4ac" font-size="17" class="sans" letter-spacing="2">USB-C</text>
+
+  <!-- Board pads: exact front-view positions -->
+  <g class="pad" stroke="#87969d">
+    <circle cx="702" cy="388" r="12"/><circle cx="702" cy="456" r="12"/>
+    <circle cx="702" cy="524" r="12"/><circle cx="702" cy="592" r="12"/>
+    <circle cx="702" cy="660" r="12"/><circle cx="702" cy="728" r="12"/>
+    <circle cx="702" cy="796" r="12"/><circle cx="702" cy="864" r="12"/>
+    <circle cx="1028" cy="388" r="12"/><circle cx="1028" cy="456" r="12"/>
+    <circle cx="1028" cy="524" r="12"/><circle cx="1028" cy="592" r="12"/>
+    <circle cx="1028" cy="660" r="12"/><circle cx="1028" cy="728" r="12"/>
+    <circle cx="1028" cy="796" r="12"/><circle cx="1028" cy="864" r="12"/>
+  </g>
+
+  <!-- Board labels: all inside the board, away from wires -->
+  <g class="board-label">
+    <text x="726" y="395" fill="#8b9aa1">5V</text>
+    <text x="726" y="463" fill="#dce4e7">GND</text>
+    <text x="726" y="531" fill="#ff8989">3V3</text>
+    <text x="726" y="599" fill="#ffe276">GPIO4</text>
+    <text x="726" y="667" fill="#798990">GPIO3</text>
+    <text x="726" y="735" fill="#798990">GPIO2</text>
+    <text x="726" y="803" fill="#ffad83">GPIO1</text>
+    <text x="726" y="871" fill="#798990">GPIO0</text>
+    <text x="1004" y="395" text-anchor="end" fill="#7bbdff">GPIO5</text>
+    <text x="1004" y="463" text-anchor="end" fill="#c49aff">GPIO6</text>
+    <text x="1004" y="531" text-anchor="end" fill="#84efaa">GPIO7</text>
+    <text x="1004" y="599" text-anchor="end" fill="#798990">GPIO8</text>
+    <text x="1004" y="667" text-anchor="end" fill="#798990">GPIO9</text>
+    <text x="1004" y="735" text-anchor="end" fill="#798990">GPIO10</text>
+    <text x="1004" y="803" text-anchor="end" fill="#798990">GPIO20</text>
+    <text x="1004" y="871" text-anchor="end" fill="#798990">GPIO21</text>
+  </g>
+
+  <!-- Wires to the real physical pad positions -->
+  <path d="M446 422H570V456H690" class="wire" stroke="#dce4e7"/>
+  <path d="M446 490H592V524H690" class="wire" stroke="#ff5e69"/>
+  <path d="M446 558H614V592H690" class="wire" stroke="#ffd34b"/>
+  <path d="M446 830H654V796H690" class="wire" stroke="#ff7b32"/>
+
+  <path d="M446 694H540V1085H1092V388H1040" class="wire" stroke="#369cff"/>
+  <path d="M446 626H562V1055H1070V456H1040" class="wire" stroke="#9a62f5"/>
+  <path d="M446 762H584V1025H1048V524H1040" class="wire" stroke="#3fd47b"/>
+
+  <!-- Colored terminal rings on top of the wires -->
+  <g fill="#071014" stroke-width="6">
+    <circle cx="446" cy="422" r="12" stroke="#dce4e7"/><circle cx="702" cy="456" r="12" stroke="#dce4e7"/>
+    <circle cx="446" cy="490" r="12" stroke="#ff5e69"/><circle cx="702" cy="524" r="12" stroke="#ff5e69"/>
+    <circle cx="446" cy="558" r="12" stroke="#ffd34b"/><circle cx="702" cy="592" r="12" stroke="#ffd34b"/>
+    <circle cx="446" cy="830" r="12" stroke="#ff7b32"/><circle cx="702" cy="796" r="12" stroke="#ff7b32"/>
+    <circle cx="446" cy="694" r="12" stroke="#369cff"/><circle cx="1028" cy="388" r="12" stroke="#369cff"/>
+    <circle cx="446" cy="626" r="12" stroke="#9a62f5"/><circle cx="1028" cy="456" r="12" stroke="#9a62f5"/>
+    <circle cx="446" cy="762" r="12" stroke="#3fd47b"/><circle cx="1028" cy="524" r="12" stroke="#3fd47b"/>
+  </g>
+
+  <!-- Connection key -->
+  <g filter="url(#shadow)">
+    <rect x="70" y="1150" width="1060" height="338" rx="28" fill="url(#panel)" stroke="url(#metal)" stroke-width="2.5"/>
+  </g>
+  <text x="108" y="1203" fill="#eff5f7" font-size="23" class="mono">DISPLAY → ESP32-C3</text>
+  <text x="108" y="1235" fill="#788c95" font-size="13" class="sans" letter-spacing="2">THE COLOR KEY MATCHES THE PHYSICAL WIRES ABOVE</text>
+
+  <g class="mono" font-size="20">
+    <circle cx="112" cy="1295" r="10" fill="#ff5e69"/><text x="138" y="1302" fill="#ff959c">VCC → 3V3</text>
+    <circle cx="112" cy="1361" r="10" fill="#dce4e7"/><text x="138" y="1368" fill="#e8edef">GND → GND</text>
+    <circle cx="112" cy="1427" r="10" fill="#ff7b32"/><text x="138" y="1434" fill="#ffad83">RST → GPIO1</text>
+
+    <circle cx="465" cy="1295" r="10" fill="#3fd47b"/><text x="491" y="1302" fill="#84efaa">CS → GPIO7</text>
+    <circle cx="465" cy="1361" r="10" fill="#369cff"/><text x="491" y="1368" fill="#7bbdff">DC → GPIO5</text>
+    <circle cx="465" cy="1427" r="10" fill="#9a62f5"/><text x="491" y="1434" fill="#c49aff">SDA → GPIO6</text>
+
+    <circle cx="816" cy="1295" r="10" fill="#ffd34b"/><text x="842" y="1302" fill="#ffe276">SCL → GPIO4</text>
+  </g>
+
+  <g transform="translate(70 1540)">
+    <rect width="1060" height="90" rx="22" fill="#160f03" stroke="#f6b91e" stroke-width="2"/>
+    <path d="M43 22L67 68H19Z" fill="#ffc83d"/>
+    <text x="93" y="45" fill="#ffe08a" font-size="19" class="mono">POWER OFF BEFORE WIRING</text>
+    <text x="93" y="70" fill="#c9ad70" font-size="15" class="sans" letter-spacing="1.5">VCC GOES TO 3V3 — NEVER CONNECT THE DISPLAY TO 5V</text>
+  </g>
+</svg>
