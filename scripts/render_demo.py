@@ -20,6 +20,8 @@ GREEN = (70, 238, 115)
 GREEN_DIM = (16, 88, 42)
 AMBER = (255, 190, 34)
 CORE = (0, 0, 16)
+CORE_CENTER = (120, 124)
+CORE_RADIUS = 47
 
 
 def font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
@@ -44,6 +46,24 @@ FONT_COUNT = font(16)
 def centered(draw: ImageDraw.ImageDraw, xy: tuple[int, int], text: str,
              face: ImageFont.ImageFont, fill: tuple[int, int, int]) -> None:
     draw.text(xy, text, font=face, fill=fill, anchor="mm")
+
+
+def clear_core_field(draw: ImageDraw.ImageDraw,
+                     box: tuple[int, int, int, int]) -> None:
+    """Clear a live field without painting over the circular HUD rings."""
+    left, top, right, bottom = box
+    center_x, center_y = CORE_CENTER
+    radius_squared = CORE_RADIUS * CORE_RADIUS
+    for y in range(top, bottom + 1):
+        delta_y = y - center_y
+        remaining = radius_squared - delta_y * delta_y
+        if remaining <= 0:
+            continue
+        half_width = int(math.sqrt(remaining))
+        row_left = max(left, center_x - half_width)
+        row_right = min(right, center_x + half_width)
+        if row_left <= row_right:
+            draw.line((row_left, y, row_right, y), fill=CORE)
 
 
 def heartbeat(draw: ImageDraw.ImageDraw, elapsed: float) -> None:
@@ -104,13 +124,13 @@ def make_frame(base: Image.Image, frame: int, fps: int) -> Image.Image:
     latency_cycle = (14, 15, 13, 12)
     latency = latency_cycle[(frame // max(1, fps // 2)) % len(latency_cycle)]
 
-    draw.rectangle((70, 92, 169, 113), fill=CORE)
+    clear_core_field(draw, (70, 92, 169, 113))
     centered(draw, (120, 103), "NOMINAL", FONT_STATUS, GREEN)
-    draw.rectangle((78, 111, 161, 124), fill=CORE)
+    clear_core_field(draw, (78, 111, 161, 124))
     heartbeat(draw, elapsed)
-    draw.rectangle((70, 125, 169, 139), fill=CORE)
+    clear_core_field(draw, (70, 125, 169, 139))
     centered(draw, (120, 132), f"WAN {latency} ms", FONT_METRIC, GREEN)
-    draw.rectangle((70, 140, 169, 152), fill=CORE)
+    clear_core_field(draw, (70, 140, 169, 152))
     centered(draw, (120, 146), f"{clients} CLIENTS", FONT_CLIENTS, CYAN_SOFT)
 
     draw.rectangle((2, 101, 41, 122), fill=CORE)

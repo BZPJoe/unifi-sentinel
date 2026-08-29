@@ -59,6 +59,7 @@ constexpr int kGatewayBeaconY = 176 + kVerticalOffset;
 constexpr int kNodeCenterX = 120;
 constexpr int kNodeCenterY = 120 + kVerticalOffset;
 constexpr int kNodeRadius = 46;
+constexpr int kCoreMaskRadius = 47;
 
 constexpr int kWanX = 70;
 constexpr int kWanY = 121 + kVerticalOffset;
@@ -80,6 +81,7 @@ constexpr int kGatewayX = 100;
 constexpr int kGatewayY = 193 + kVerticalOffset;
 
 constexpr uint16_t kCoreBlack = 0x0002;
+constexpr uint16_t kSpriteTransparent = 0xF81F;
 constexpr uint16_t kCyanSoft = 0x777F;
 constexpr uint16_t kGreenSoft = 0x77B2;
 constexpr uint16_t kAmber = 0xFE05;
@@ -153,6 +155,33 @@ void prepareTextField(LGFX_Sprite& field, uint16_t color) {
   field.setTextColor(color, kCoreBlack);
 }
 
+// The center telemetry sits inside a circular opening in the static HUD.
+// Mask the rectangular update sprites to that opening so their corners never
+// paint over the green/cyan rings. The transparent pixels leave the template
+// untouched while the black interior still clears the previous live value.
+void maskFieldToCore(LGFX_Sprite& field, int fieldX, int fieldY, int width,
+                     int height) {
+  constexpr int kRadiusSquared = kCoreMaskRadius * kCoreMaskRadius;
+  for (int row = 0; row < height; ++row) {
+    const int deltaY = fieldY + row - kNodeCenterY;
+    const int remaining = kRadiusSquared - deltaY * deltaY;
+    if (remaining <= 0) {
+      field.fillRect(0, row, width, 1, kSpriteTransparent);
+      continue;
+    }
+
+    const int halfWidth = static_cast<int>(sqrtf(remaining));
+    const int left = std::max(0, kNodeCenterX - halfWidth - fieldX);
+    const int right =
+        std::min(width - 1, kNodeCenterX + halfWidth - fieldX);
+    if (left > 0) field.fillRect(0, row, left, 1, kSpriteTransparent);
+    if (right < width - 1) {
+      field.fillRect(right + 1, row, width - right - 1, 1,
+                     kSpriteTransparent);
+    }
+  }
+}
+
 void drawStatusField() {
   if (!fieldsReady) return;
   const char* state = statusText();
@@ -160,7 +189,8 @@ void drawStatusField() {
   statusField.setFont(&lgfx_fonts::Font2);
   statusField.setTextSize(strlen(state) > 7 ? 0.82f : 1.05f);
   statusField.drawString(state, kStatusW / 2, kStatusH / 2);
-  statusField.pushSprite(kStatusX, kStatusY);
+  maskFieldToCore(statusField, kStatusX, kStatusY, kStatusW, kStatusH);
+  statusField.pushSprite(kStatusX, kStatusY, kSpriteTransparent);
 }
 
 void drawHeartbeatField() {
@@ -180,7 +210,9 @@ void drawHeartbeatField() {
     heartbeatField.drawLine(x - 2, previousY, x, y, color);
     previousY = y;
   }
-  heartbeatField.pushSprite(kHeartbeatX, kHeartbeatY);
+  maskFieldToCore(heartbeatField, kHeartbeatX, kHeartbeatY, kHeartbeatW,
+                  kHeartbeatH);
+  heartbeatField.pushSprite(kHeartbeatX, kHeartbeatY, kSpriteTransparent);
 }
 
 void drawPacketRailField() {
@@ -306,7 +338,8 @@ void drawWanField() {
   wanField.setFont(&lgfx_fonts::Font2);
   wanField.setTextSize(0.72f);
   wanField.drawString(text, kWanW / 2, kWanH / 2);
-  wanField.pushSprite(kWanX, kWanY);
+  maskFieldToCore(wanField, kWanX, kWanY, kWanW, kWanH);
+  wanField.pushSprite(kWanX, kWanY, kSpriteTransparent);
 }
 
 void drawClientsField() {
@@ -318,7 +351,9 @@ void drawClientsField() {
   clientsField.setFont(&lgfx_fonts::Font0);
   clientsField.setTextSize(1.0f);
   clientsField.drawString(text, kClientsW / 2, kClientsH / 2);
-  clientsField.pushSprite(kClientsX, kClientsY);
+  maskFieldToCore(clientsField, kClientsX, kClientsY, kClientsW,
+                  kClientsH);
+  clientsField.pushSprite(kClientsX, kClientsY, kSpriteTransparent);
 }
 
 void drawSmallValue(uint16_t value, uint16_t total, int x, int y) {
