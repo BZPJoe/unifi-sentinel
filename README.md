@@ -44,6 +44,13 @@ The screenshot contains demonstration values only. Saved Wi-Fi credentials and t
 - Seven jumper wires
 - USB-C cable and a 3.3 V-compatible display module
 
+## 3D-printed enclosure
+
+For the finished build, I 3D-printed a case from
+[3DArtisan's Sleek, Screwless Enclosure for ESP32 and GCA01](https://makerworld.com/en/models/1997138-sleek-screwless-enclosure-for-esp32-and-gca01?from=search#profileId-2149912)
+on MakerWorld. The snap-fit design needs no screws and provides aligned openings
+for the round display and ESP32-C3 USB-C port.
+
 ## Wiring
 
 <p align="center">
