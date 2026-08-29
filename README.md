@@ -44,6 +44,10 @@ The screenshot contains demonstration values only. Saved Wi-Fi credentials and t
 - Seven jumper wires
 - USB-C cable and a 3.3 V-compatible display module
 
+> **Find the hardware:** Visit
+> [Below Zero Productions — Gear We Use & Recommend](https://www.belowz.com/gear/)
+> for the parts used in this build. The gear page may include affiliate links.
+
 ## 3D-printed enclosure
 
 For the finished build, I 3D-printed a case from
