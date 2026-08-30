@@ -41,6 +41,9 @@ FONT_STATUS = font(17)
 FONT_METRIC = font(11)
 FONT_CLIENTS = font(9)
 FONT_COUNT = font(16)
+FONT_SIDE_LABEL = font(8)
+FONT_SIDE_VALUE = font(12)
+FONT_ARC = font(12)
 
 
 def centered(draw: ImageDraw.ImageDraw, xy: tuple[int, int], text: str,
@@ -83,12 +86,12 @@ def packet_rail(draw: ImageDraw.ImageDraw, frame: int) -> None:
     for segment in range(10):
         trail = (head - segment) % 10
         color = GREEN if trail == 0 else CYAN_SOFT if trail in (1, 2) else CYAN_DIM
-        x = 100 + segment * 4
-        draw.rectangle((x, 53, x + 2, 58), fill=color)
+        x = 98 + segment * 4
+        draw.rectangle((x, 47, x + 2, 52), fill=color)
 
 
 def side_trace(draw: ImageDraw.ImageDraw, elapsed: float, left: bool) -> None:
-    start = 8 if left else 205
+    start = 1 if left else 210
     direction = 1.0 if left else -1.0
     points: list[tuple[int, int]] = []
     for offset in range(0, 29, 2):
@@ -99,7 +102,7 @@ def side_trace(draw: ImageDraw.ImageDraw, elapsed: float, left: bool) -> None:
 
 
 def beacons(draw: ImageDraw.ImageDraw, frame: int) -> None:
-    locations = ((17, 83, 0), (208, 83, 5), (113, 181, 10))
+    locations = ((9, 83, 0), (217, 83, 5), (113, 186, 10))
     for x, y, offset in locations:
         phase = (frame + offset) % 16
         color = GREEN if phase <= 3 or phase >= 13 else GREEN_DIM
@@ -111,44 +114,77 @@ def data_nodes(draw: ImageDraw.ImageDraw, elapsed: float) -> None:
     top_angle = -1.57 + travel * 0.68
     bottom_angle = 1.57 - travel * 0.68
     for angle, color in ((top_angle, CYAN_SOFT), (bottom_angle, GREEN)):
-        x = 120 + int(math.cos(angle) * 46)
-        y = 124 + int(math.sin(angle) * 46)
+        x = 120 + int(math.cos(angle) * 50)
+        y = 124 + int(math.sin(angle) * 50)
         draw.ellipse((x - 2, y - 2, x + 2, y + 2), fill=color)
 
 
+def arc_text(image: Image.Image, text: str, cpu: bool,
+             color: tuple[int, int, int]) -> None:
+    for index, character in enumerate(text):
+        angle = (149.0 if cpu else 67.6) - index * 6.1
+        radians = math.radians(angle)
+        x = 120 + math.cos(radians) * 104
+        y = 126 + math.sin(radians) * 104
+
+        glyph = Image.new("RGBA", (22, 26), (0, 0, 0, 0))
+        glyph_draw = ImageDraw.Draw(glyph)
+        glyph_draw.text((11, 13), character, font=FONT_ARC,
+                        fill=(*color, 255), anchor="mm")
+        rotated = glyph.rotate(-(angle - 90.0),
+                               resample=Image.Resampling.BICUBIC,
+                               expand=True)
+        image.alpha_composite(rotated,
+                              (round(x - rotated.width / 2),
+                               round(y - rotated.height / 2)))
+
+
 def make_frame(base: Image.Image, frame: int, fps: int) -> Image.Image:
-    image = base.copy()
+    image = base.copy().convert("RGBA")
     draw = ImageDraw.Draw(image)
     elapsed = frame / fps
-    clients = 68 if frame < fps * 2 else 69
-    latency_cycle = (14, 15, 13, 12)
-    latency = latency_cycle[(frame // max(1, fps // 2)) % len(latency_cycle)]
+    clients = 218 if frame < fps * 2 else 219
+    detail_frame = (frame // max(1, round(fps * 1.34))) % 3
+    download_cycle = ("5.2M", "8.7M", "3.9M", "12M")
+    upload_cycle = ("457K", "612K", "384K", "1.1M")
+    rate_index = (frame // max(1, fps // 2)) % len(download_cycle)
 
     clear_core_field(draw, (70, 92, 169, 113))
     centered(draw, (120, 103), "NOMINAL", FONT_STATUS, GREEN)
     clear_core_field(draw, (78, 111, 161, 124))
     heartbeat(draw, elapsed)
     clear_core_field(draw, (70, 125, 169, 139))
-    centered(draw, (120, 132), f"WAN {latency} ms", FONT_METRIC, GREEN)
+    centered(draw, (120, 132), "COX COMM", FONT_METRIC, CYAN_SOFT)
     clear_core_field(draw, (70, 140, 169, 152))
-    centered(draw, (120, 146), f"{clients} CLIENTS", FONT_CLIENTS, CYAN_SOFT)
+    detail = (
+        f"{clients} CLIENTS",
+        "DSK 13% TMP 59C",
+        "14ms L0.0 U100",
+    )[detail_frame]
+    centered(draw, (120, 146), detail, FONT_CLIENTS, CYAN_SOFT)
 
-    draw.rectangle((2, 101, 41, 122), fill=CORE)
-    centered(draw, (22, 112), "04", FONT_COUNT, CYAN_SOFT)
-    draw.rectangle((198, 101, 237, 122), fill=CORE)
-    centered(draw, (218, 112), "03", FONT_COUNT, CYAN_SOFT)
-    draw.rectangle((100, 197, 139, 218), fill=CORE)
-    centered(draw, (120, 208), "01", FONT_COUNT, CYAN_SOFT)
+    draw.rectangle((0, 90, 43, 127), fill=CORE)
+    centered(draw, (22, 99), "DL", FONT_SIDE_LABEL, CYAN_SOFT)
+    centered(draw, (22, 117), download_cycle[rate_index], FONT_SIDE_VALUE,
+             CYAN_SOFT)
+    draw.rectangle((196, 90, 239, 127), fill=CORE)
+    centered(draw, (218, 99), "UL", FONT_SIDE_LABEL, GREEN)
+    centered(draw, (218, 117), upload_cycle[rate_index], FONT_SIDE_VALUE,
+             GREEN)
+    draw.rectangle((98, 203, 141, 226), fill=CORE)
+    centered(draw, (120, 215), "01", FONT_COUNT, CYAN_SOFT)
 
-    draw.rectangle((100, 51, 139, 60), fill=CORE)
+    draw.rectangle((98, 45, 141, 55), fill=CORE)
     packet_rail(draw, frame)
-    draw.rectangle((6, 124, 36, 134), fill=CORE)
-    draw.rectangle((203, 124, 233, 134), fill=CORE)
+    draw.rectangle((0, 124, 30, 134), fill=CORE)
+    draw.rectangle((209, 124, 239, 134), fill=CORE)
     side_trace(draw, elapsed, True)
     side_trace(draw, elapsed, False)
     beacons(draw, frame)
     data_nodes(draw, elapsed)
-    return image
+    arc_text(image, "CPU 56%", True, CYAN_SOFT)
+    arc_text(image, "RAM 58%", False, GREEN)
+    return image.convert("RGB")
 
 
 def main() -> None:

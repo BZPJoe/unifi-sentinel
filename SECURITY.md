@@ -22,10 +22,11 @@ Sentinel settings are stored in the ESP32's nonvolatile storage. This firmware
 does not enable flash encryption, so physical access to the device should be
 treated as access to its saved configuration.
 
-The saved API key is never populated into the control-panel HTML. A replacement
-key can be entered, and factory reset erases the Wi-Fi and Sentinel namespaces.
-Use a dedicated, read-only key with the minimum permissions needed and rotate
-it if a device is lost or transferred.
+Saved local Network keys, Site Manager keys, and Enhanced UDM tokens are never
+populated into the control-panel HTML. A replacement value can be entered, and
+factory reset erases the Wi-Fi and Sentinel namespaces. Use dedicated keys with
+the minimum permissions needed and rotate them if a device is lost or
+transferred.
 
 ## Network model
 
@@ -34,6 +35,12 @@ it if a device is lost or transferred.
 - Do not expose the device web server directly to the internet.
 - UniFi API traffic is encrypted with HTTPS, but local UniFi certificates are
   not authenticated by this firmware. Keep that traffic on a trusted LAN.
+- Site Manager traffic uses certificate-verified HTTPS to `api.ui.com`.
+- The optional Enhanced UDM bridge binds its backend to loopback and exposes
+  only an authenticated HTTPS health endpoint on TCP port `9445`. Its random
+  token is stored root-only under `/data/sentinel-telemetry` on the console.
+- Enhanced UDM telemetry uses an internal, unsupported UniFi OS resource. Review
+  installer changes before rerunning it after an OS upgrade.
 - GitHub update traffic uses a bundled trusted root certificate, an allowlisted
   Releases URL, byte-count validation, and SHA-256 verification.
 

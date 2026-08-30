@@ -43,7 +43,9 @@ String normalizeConsoleHost(String value) {
 void settingsInit() {
   current.consoleHost = config::kDefaultConsoleHost;
   current.apiKey = "";
+  current.siteManagerApiKey = "";
   current.siteId = "";
+  current.enhancedToken = "";
   current.pollSeconds = config::kDefaultPollSeconds;
   current.brightness = config::kDefaultBrightness;
   current.latencyWarnMs = config::kDefaultLatencyWarnMs;
@@ -53,7 +55,9 @@ void settingsInit() {
   current.consoleHost = normalizeConsoleHost(
       prefs.getString("host", config::kDefaultConsoleHost));
   current.apiKey = prefs.getString("key", "");
+  current.siteManagerApiKey = prefs.getString("cloudkey", "");
   current.siteId = prefs.getString("site", "");
+  current.enhancedToken = prefs.getString("enhanced", "");
   current.pollSeconds = clampPoll(
       prefs.getUShort("poll", config::kDefaultPollSeconds));
   current.brightness = clampBrightness(
@@ -70,6 +74,8 @@ bool settingsSave(const SentinelSettings& value) {
   next.consoleHost = normalizeConsoleHost(next.consoleHost);
   next.siteId.trim();
   next.apiKey.trim();
+  next.siteManagerApiKey.trim();
+  next.enhancedToken.trim();
   next.pollSeconds = clampPoll(next.pollSeconds);
   next.brightness = clampBrightness(next.brightness);
   next.latencyWarnMs = clampLatency(next.latencyWarnMs);
@@ -90,6 +96,20 @@ bool settingsSave(const SentinelSettings& value) {
     prefs.remove("site");
   } else {
     ok &= prefs.putString("site", next.siteId) > 0;
+  }
+  if (!next.siteManagerApiKey.isEmpty()) {
+    ok &= prefs.putString("cloudkey", next.siteManagerApiKey) > 0;
+  } else if (current.siteManagerApiKey.isEmpty()) {
+    prefs.remove("cloudkey");
+  } else {
+    next.siteManagerApiKey = current.siteManagerApiKey;
+  }
+  if (!next.enhancedToken.isEmpty()) {
+    ok &= prefs.putString("enhanced", next.enhancedToken) > 0;
+  } else if (current.enhancedToken.isEmpty()) {
+    prefs.remove("enhanced");
+  } else {
+    next.enhancedToken = current.enhancedToken;
   }
   ok &= prefs.putUShort("poll", next.pollSeconds) > 0;
   ok &= prefs.putUChar("bright", next.brightness) > 0;

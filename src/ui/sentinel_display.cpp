@@ -25,60 +25,69 @@ constexpr int kVerticalOffset = 4;
 
 // The approved HUD is drawn once. These small sprites cover only the exact
 // live fields, so later updates never repaint the rings or background artwork.
-constexpr int kStatusX = 70;
+constexpr int kStatusX = 66;
 constexpr int kStatusY = 88 + kVerticalOffset;
-constexpr int kStatusW = 100;
+constexpr int kStatusW = 108;
 constexpr int kStatusH = 22;
 
-constexpr int kHeartbeatX = 78;
+constexpr int kHeartbeatX = 74;
 constexpr int kHeartbeatY = 107 + kVerticalOffset;
-constexpr int kHeartbeatW = 84;
+constexpr int kHeartbeatW = 92;
 constexpr int kHeartbeatH = 14;
 constexpr unsigned long kHeartbeatFrameMs = 125UL;
 
-constexpr int kPacketRailX = 100;
-constexpr int kPacketRailY = 47 + kVerticalOffset;
-constexpr int kPacketRailW = 40;
-constexpr int kPacketRailH = 10;
+constexpr int kPacketRailX = 98;
+constexpr int kPacketRailY = 41 + kVerticalOffset;
+constexpr int kPacketRailW = 44;
+constexpr int kPacketRailH = 11;
 
-constexpr int kSideTraceLeftX = 6;
-constexpr int kSideTraceRightX = 203;
+constexpr int kSideTraceLeftX = 0;
+constexpr int kSideTraceRightX = 209;
 constexpr int kSideTraceY = 120 + kVerticalOffset;
 constexpr int kSideTraceW = 31;
 constexpr int kSideTraceH = 11;
 
 constexpr int kBeaconW = 16;
 constexpr int kBeaconH = 5;
-constexpr int kApBeaconX = 16;
+constexpr int kApBeaconX = 8;
 constexpr int kApBeaconY = 78 + kVerticalOffset;
-constexpr int kSwitchBeaconX = 207;
+constexpr int kSwitchBeaconX = 216;
 constexpr int kSwitchBeaconY = 78 + kVerticalOffset;
 constexpr int kGatewayBeaconX = 112;
-constexpr int kGatewayBeaconY = 176 + kVerticalOffset;
+constexpr int kGatewayBeaconY = 181 + kVerticalOffset;
 
 constexpr int kNodeCenterX = 120;
 constexpr int kNodeCenterY = 120 + kVerticalOffset;
-constexpr int kNodeRadius = 46;
-constexpr int kCoreMaskRadius = 47;
+constexpr int kNodeRadius = 50;
+constexpr int kCoreMaskRadius = 51;
 
-constexpr int kWanX = 70;
+constexpr int kWanX = 66;
 constexpr int kWanY = 121 + kVerticalOffset;
-constexpr int kWanW = 100;
+constexpr int kWanW = 108;
 constexpr int kWanH = 15;
 
-constexpr int kClientsX = 70;
+constexpr int kClientsX = 66;
 constexpr int kClientsY = 136 + kVerticalOffset;
-constexpr int kClientsW = 100;
+constexpr int kClientsW = 108;
 constexpr int kClientsH = 13;
+constexpr unsigned long kTelemetryDetailFrameMs = 3200UL;
 
-constexpr int kSmallFieldW = 40;
-constexpr int kSmallFieldH = 22;
-constexpr int kApX = 2;
-constexpr int kApY = 97 + kVerticalOffset;
-constexpr int kSwitchX = 198;
-constexpr int kSwitchY = 97 + kVerticalOffset;
-constexpr int kGatewayX = 100;
-constexpr int kGatewayY = 193 + kVerticalOffset;
+constexpr int kSideValueW = 44;
+constexpr int kSideValueH = 38;
+constexpr int kDownloadX = 0;
+constexpr int kDownloadY = 86 + kVerticalOffset;
+constexpr int kUploadX = 196;
+constexpr int kUploadY = 86 + kVerticalOffset;
+
+constexpr int kArcGlyphW = 16;
+constexpr int kArcGlyphH = 20;
+constexpr float kResourceArcRadius = 104.0f;
+constexpr float kResourceArcCenterY = kNodeCenterY + 2.0f;
+
+constexpr int kSmallFieldW = 44;
+constexpr int kSmallFieldH = 24;
+constexpr int kGatewayX = 98;
+constexpr int kGatewayY = 199 + kVerticalOffset;
 
 constexpr uint16_t kCoreBlack = 0x0002;
 constexpr uint16_t kSpriteTransparent = 0xF81F;
@@ -98,11 +107,15 @@ bool apiConfigured = false;
 uint16_t latencyWarnMs = 80;
 services::UnifiSnapshot latest;
 unsigned long lastHeartbeatFrameMs = 0;
+uint8_t telemetryDetailFrame = 0;
+unsigned long lastTelemetryDetailFrameMs = 0;
 bool dataNodesDrawn = false;
 int previousTopNodeX = 0;
 int previousTopNodeY = 0;
 int previousBottomNodeX = 0;
 int previousBottomNodeY = 0;
+char previousCpuText[12] = {};
+char previousRamText[12] = {};
 
 LGFX_Sprite statusField(&tft);
 LGFX_Sprite heartbeatField(&tft);
@@ -111,13 +124,24 @@ LGFX_Sprite sideTraceField(&tft);
 LGFX_Sprite beaconField(&tft);
 LGFX_Sprite wanField(&tft);
 LGFX_Sprite clientsField(&tft);
+LGFX_Sprite sideValueField(&tft);
+LGFX_Sprite arcGlyphField(&tft);
 LGFX_Sprite smallField(&tft);
 
 bool nominal() {
   if (!latest.valid || !latest.apiReachable) return false;
   if (latest.deviceTotal > 0 && latest.deviceOnline != latest.deviceTotal)
     return false;
-  return latest.wanLatencyMs < 0 || latest.wanLatencyMs <= latencyWarnMs;
+  if (latest.gatewayCpuPct >= 90.0f || latest.gatewayMemoryPct >= 92.0f)
+    return false;
+  if (latest.gatewayStoragePct >= 90.0f ||
+      latest.gatewayTemperatureC >= 80.0f)
+    return false;
+  if (latest.ispAverageLatencyMs >= 0 &&
+      latest.ispAverageLatencyMs > latencyWarnMs)
+    return false;
+  if (latest.ispPacketLossPct > 1.0f) return false;
+  return latest.ispUptimePct < 0.0f || latest.ispUptimePct >= 99.0f;
 }
 
 const char* statusText() {
@@ -146,6 +170,8 @@ bool createLiveFields() {
          createField(beaconField, kBeaconW, kBeaconH) &&
          createField(wanField, kWanW, kWanH) &&
          createField(clientsField, kClientsW, kClientsH) &&
+         createField(sideValueField, kSideValueW, kSideValueH) &&
+         createField(arcGlyphField, kArcGlyphW, kArcGlyphH) &&
          createField(smallField, kSmallFieldW, kSmallFieldH);
 }
 
@@ -236,18 +262,17 @@ void drawPacketRailField() {
 void drawSideTraceField(bool left) {
   if (!fieldsReady) return;
   sideTraceField.fillSprite(kCoreBlack);
-  const uint16_t color =
-      left ? ((latest.apTotal > 0 && latest.apOnline < latest.apTotal)
-                  ? kAmber
-                  : kGreenSoft)
-           : ((latest.switchTotal > 0 &&
-               latest.switchOnline < latest.switchTotal)
-                  ? kAmber
-                  : kGreenSoft);
+  const uint16_t color = latest.gatewayStatsValid
+                             ? (left ? kCyanSoft : kGreenSoft)
+                             : statusColor();
+  const uint64_t rate = left ? latest.wanDownloadBps : latest.wanUploadBps;
+  const float rateMotion =
+      std::min(0.018f, static_cast<float>(rate) / 10000000000.0f);
   const float direction = left ? 1.0f : -1.0f;
   int previousY = kSideTraceH / 2;
   for (int x = 2; x < kSideTraceW; x += 2) {
-    const float phase = x * 0.72f + direction * millis() * 0.006f;
+    const float phase =
+        x * 0.72f + direction * millis() * (0.004f + rateMotion);
     const int y = kSideTraceH / 2 +
                   static_cast<int>(sinf(phase) * 2.1f +
                                    sinf(phase * 2.3f) * 0.8f);
@@ -282,10 +307,9 @@ void drawBeaconField(int x, int y, uint16_t color, int phaseOffset) {
 
 void drawBeaconFields() {
   drawBeaconField(kApBeaconX, kApBeaconY,
-                  deviceHealthColor(latest.apOnline, latest.apTotal), 0);
+                  latest.gatewayStatsValid ? kCyanSoft : statusColor(), 0);
   drawBeaconField(kSwitchBeaconX, kSwitchBeaconY,
-                  deviceHealthColor(latest.switchOnline, latest.switchTotal),
-                  5);
+                  latest.gatewayStatsValid ? kGreenSoft : statusColor(), 5);
   drawBeaconField(
       kGatewayBeaconX, kGatewayBeaconY,
       deviceHealthColor(latest.gatewayOnline, latest.gatewayTotal), 10);
@@ -326,17 +350,22 @@ void drawMotionFields() {
 
 void drawWanField() {
   if (!fieldsReady) return;
-  char text[20];
-  if (latest.valid && latest.wanLatencyMs >= 0) {
-    snprintf(text, sizeof(text), "WAN %d ms", latest.wanLatencyMs);
-  } else if (!wifiUp && !apiConfigured) {
-    snprintf(text, sizeof(text), "JOIN WIFI");
+  String identity = latest.ispName;
+  identity.trim();
+  identity.toUpperCase();
+  if (identity.length() > 19) identity.remove(19);
+  const bool keyRejected =
+      identity.isEmpty() && latest.cloudError.indexOf("401") >= 0;
+  const char* text = !identity.isEmpty()
+                         ? identity.c_str()
+                         : (keyRejected ? "ISP KEY ERR" : "ISP ID WAIT");
+  prepareTextField(wanField, keyRejected ? kAmber : kCyanSoft);
+  if (identity.length() > 11) {
+    wanField.setFont(&lgfx_fonts::Font0);
   } else {
-    snprintf(text, sizeof(text), "WAN -- ms");
+    wanField.setFont(&lgfx_fonts::Font2);
   }
-  prepareTextField(wanField, statusColor());
-  wanField.setFont(&lgfx_fonts::Font2);
-  wanField.setTextSize(0.72f);
+  wanField.setTextSize(identity.length() > 15 ? 0.82f : 0.72f);
   wanField.drawString(text, kWanW / 2, kWanH / 2);
   maskFieldToCore(wanField, kWanX, kWanY, kWanW, kWanH);
   wanField.pushSprite(kWanX, kWanY, kSpriteTransparent);
@@ -344,16 +373,129 @@ void drawWanField() {
 
 void drawClientsField() {
   if (!fieldsReady) return;
-  char text[22];
-  latest.valid ? snprintf(text, sizeof(text), "%u CLIENTS", latest.clientTotal)
-               : snprintf(text, sizeof(text), "-- CLIENTS");
+  char text[28];
+  uint16_t color = kCyanSoft;
+  switch (telemetryDetailFrame) {
+    case 0:
+      if (latest.valid) {
+        snprintf(text, sizeof(text), "%u CLIENTS", latest.clientTotal);
+      } else {
+        snprintf(text, sizeof(text), "CLIENTS --");
+      }
+      break;
+    case 1:
+      if (latest.enhancedStatsValid) {
+        snprintf(text, sizeof(text), "DSK %.0f%% TMP %.0fC",
+                 latest.gatewayStoragePct, latest.gatewayTemperatureC);
+        if (latest.gatewayStoragePct >= 90.0f ||
+            latest.gatewayTemperatureC >= 80.0f)
+          color = kAmber;
+      } else {
+        snprintf(text, sizeof(text), "DSK -- TMP --");
+      }
+      break;
+    default:
+      if (latest.ispQualityValid) {
+        snprintf(text, sizeof(text), "%dms L%.1f U%.0f",
+                 latest.ispAverageLatencyMs, latest.ispPacketLossPct,
+                 latest.ispUptimePct);
+        if (latest.ispAverageLatencyMs > latencyWarnMs ||
+            latest.ispPacketLossPct > 1.0f)
+          color = kAmber;
+      } else {
+        snprintf(text, sizeof(text), "QUALITY WAIT");
+      }
+      break;
+  }
   prepareTextField(clientsField, kCyanSoft);
   clientsField.setFont(&lgfx_fonts::Font0);
-  clientsField.setTextSize(1.0f);
+  clientsField.setTextColor(color, kCoreBlack);
+  clientsField.setTextSize(strlen(text) > 16 ? 0.86f : 1.0f);
   clientsField.drawString(text, kClientsW / 2, kClientsH / 2);
   maskFieldToCore(clientsField, kClientsX, kClientsY, kClientsW,
                   kClientsH);
   clientsField.pushSprite(kClientsX, kClientsY, kSpriteTransparent);
+}
+
+void formatSideRate(uint64_t bitsPerSecond, char* output, size_t size) {
+  if (bitsPerSecond >= 1000000000ULL) {
+    snprintf(output, size, "%.1fG", bitsPerSecond / 1000000000.0);
+  } else if (bitsPerSecond >= 10000000ULL) {
+    snprintf(output, size, "%.0fM", bitsPerSecond / 1000000.0);
+  } else if (bitsPerSecond >= 1000000ULL) {
+    snprintf(output, size, "%.1fM", bitsPerSecond / 1000000.0);
+  } else if (bitsPerSecond >= 1000ULL) {
+    snprintf(output, size, "%.0fK", bitsPerSecond / 1000.0);
+  } else {
+    snprintf(output, size, "%llu",
+             static_cast<unsigned long long>(bitsPerSecond));
+  }
+}
+
+void drawSideValue(bool download) {
+  if (!fieldsReady) return;
+  sideValueField.fillSprite(kCoreBlack);
+  const uint16_t color = download ? kCyanSoft : kGreenSoft;
+  sideValueField.setTextDatum(textdatum_t::middle_center);
+  sideValueField.setTextColor(color, kCoreBlack);
+  sideValueField.setFont(&lgfx_fonts::Font0);
+  sideValueField.setTextSize(1.08f);
+  sideValueField.drawString(download ? "DL" : "UL", kSideValueW / 2, 9);
+
+  char value[9] = "--";
+  if (latest.gatewayStatsValid) {
+    formatSideRate(download ? latest.wanDownloadBps : latest.wanUploadBps,
+                   value, sizeof(value));
+  }
+  sideValueField.setFont(&lgfx_fonts::Font2);
+  sideValueField.setTextSize(strlen(value) > 4 ? 0.82f : 1.08f);
+  sideValueField.drawString(value, kSideValueW / 2, 27);
+  sideValueField.pushSprite(download ? kDownloadX : kUploadX,
+                            download ? kDownloadY : kUploadY);
+}
+
+void drawResourceArcText(const char* text, bool cpu, uint16_t color) {
+  constexpr float kDegreesToRadians = 0.01745329252f;
+  const size_t length = strlen(text);
+  for (size_t index = 0; index < length; ++index) {
+    const float angle =
+        cpu ? 149.0f - index * 6.1f : 67.6f - index * 6.1f;
+    const float radians = angle * kDegreesToRadians;
+    const float x = kNodeCenterX + cosf(radians) * kResourceArcRadius;
+    const float y = kResourceArcCenterY +
+                    sinf(radians) * kResourceArcRadius;
+
+    arcGlyphField.fillSprite(kSpriteTransparent);
+    arcGlyphField.setTextDatum(textdatum_t::middle_center);
+    arcGlyphField.setTextColor(color, kSpriteTransparent);
+    arcGlyphField.setFont(&lgfx_fonts::Font2);
+    arcGlyphField.setTextSize(length > 7 ? 0.80f : 0.90f);
+    char glyph[2] = {text[index], '\0'};
+    arcGlyphField.drawString(glyph, kArcGlyphW / 2, kArcGlyphH / 2);
+    arcGlyphField.setPivot(kArcGlyphW / 2, kArcGlyphH / 2);
+    arcGlyphField.pushRotateZoom(x, y, angle - 90.0f, 1.0f, 1.0f,
+                                 kSpriteTransparent);
+  }
+}
+
+void drawResourceValue(bool cpu) {
+  if (!fieldsReady) return;
+  const float value = cpu ? latest.gatewayCpuPct : latest.gatewayMemoryPct;
+  const bool warning = value >= (cpu ? 90.0f : 92.0f);
+  const uint16_t color =
+      warning ? kAmber : (cpu ? kCyanSoft : kGreenSoft);
+  char text[12];
+  value >= 0.0f
+      ? snprintf(text, sizeof(text), "%s %02.0f%%", cpu ? "CPU" : "RAM",
+                 value)
+      : snprintf(text, sizeof(text), "%s --%%", cpu ? "CPU" : "RAM");
+
+  char* previous = cpu ? previousCpuText : previousRamText;
+  if (previous[0] != '\0') {
+    drawResourceArcText(previous, cpu, kCoreBlack);
+  }
+  drawResourceArcText(text, cpu, color);
+  snprintf(previous, 12, "%s", text);
 }
 
 void drawSmallValue(uint16_t value, uint16_t total, int x, int y) {
@@ -377,8 +519,10 @@ void drawCenterTextFields() {
 
 void drawAllTextFields() {
   if (!displayReady || !fieldsReady) return;
-  drawSmallValue(latest.apOnline, latest.apTotal, kApX, kApY);
-  drawSmallValue(latest.switchOnline, latest.switchTotal, kSwitchX, kSwitchY);
+  drawSideValue(true);
+  drawSideValue(false);
+  drawResourceValue(true);
+  drawResourceValue(false);
   drawSmallValue(latest.gatewayOnline, latest.gatewayTotal, kGatewayX,
                  kGatewayY);
   drawCenterTextFields();
@@ -398,10 +542,14 @@ bool drawTemplate() {
 
 void sentinelDisplayBegin() {
   displayReady = true;
+  previousCpuText[0] = '\0';
+  previousRamText[0] = '\0';
+  dataNodesDrawn = false;
   if (!drawTemplate()) tft.fillScreen(TFT_BLACK);
   fieldsReady = createLiveFields();
   drawAllTextFields();
   lastHeartbeatFrameMs = millis();
+  lastTelemetryDetailFrameMs = millis();
 }
 
 void sentinelDisplaySetConnectivity(bool wifiConnected, bool configured) {
@@ -430,6 +578,11 @@ void sentinelDisplayAnimate() {
   }
   lastHeartbeatFrameMs = millis();
   drawMotionFields();
+  if (millis() - lastTelemetryDetailFrameMs >= kTelemetryDetailFrameMs) {
+    lastTelemetryDetailFrameMs = millis();
+    telemetryDetailFrame = (telemetryDetailFrame + 1) % 3;
+    drawClientsField();
+  }
 }
 
 }  // namespace ui

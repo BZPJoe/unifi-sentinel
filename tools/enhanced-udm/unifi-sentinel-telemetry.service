@@ -1,0 +1,20 @@
+[Unit]
+Description=UniFi Sentinel read-only UDM telemetry bridge
+After=network-online.target udapi-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+ExecStart=/usr/bin/python3 /data/sentinel-telemetry/sentinel_bridge.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadOnlyPaths=/data/sentinel-telemetry /usr/bin/ubios-udapi-client
+
+[Install]
+WantedBy=multi-user.target

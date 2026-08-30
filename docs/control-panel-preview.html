@@ -34,6 +34,12 @@
     input{display:block;width:100%;height:45px;padding:9px 11px;margin:0;color:#fff;background:#0c1114;border:1px solid #64717a;border-radius:7px;font-size:1rem;outline:none}
     .help{margin:6px 0 0;color:#74838b;font-size:.7rem;line-height:1.4}
     .saved{color:var(--green)}
+    details.info{margin:7px 0 2px;padding:8px 10px;border:1px solid #34434b;border-radius:7px;background:#080d10;color:#9aa8af;font-size:.7rem;line-height:1.45}
+    details.info summary{display:flex;align-items:center;gap:7px;color:var(--cyan2);font-weight:800;cursor:pointer;list-style:none}
+    details.info summary::-webkit-details-marker{display:none}
+    details.info summary:before{content:"i";display:grid;place-items:center;width:17px;height:17px;border:1px solid var(--cyan);border-radius:50%;color:var(--cyan);font-size:.68rem;font-weight:900}
+    details.info p{margin:8px 0 1px}
+    details.info strong{color:#eaf1f4}
     .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
     button,.button{display:block;width:100%;min-height:47px;padding:0 14px;margin:13px 0 0;color:#050708;background:linear-gradient(145deg,#fff,#9ba4a9 46%,#eef1f2 72%,#6e777d);border:1px solid #f5f7f8;border-radius:8px;font-size:.82rem;font-weight:900;line-height:47px;letter-spacing:.05em;text-align:center;text-decoration:none;text-transform:uppercase;text-shadow:0 1px 0 #fff;box-shadow:inset 0 1px 0 #fff,0 6px 17px #000}
     button.danger{color:#210606;background:linear-gradient(145deg,#ffd8d4,#c77b74 48%,#f8d2cf);border-color:#ffd8d4}
@@ -60,19 +66,22 @@
           <h2>Live network</h2><p class="kicker">Current telemetry from the UniFi Network API.</p>
           <div class="health"><div><small>System status</small><strong>NOMINAL</strong></div><span class="pulse"></span></div>
           <div class="metrics">
-            <div class="metric"><span>Clients</span><strong>68</strong></div>
-            <div class="metric"><span>Access points</span><strong>4/4</strong></div>
-            <div class="metric"><span>Switches</span><strong>3/3</strong></div>
+            <div class="metric"><span>Clients</span><strong>219</strong></div>
+            <div class="metric"><span>Download</span><strong>5.23 Mbps</strong></div>
+            <div class="metric"><span>Upload</span><strong>457 Kbps</strong></div>
             <div class="metric"><span>Gateways</span><strong>1/1</strong></div>
-            <div class="metric"><span>WAN latency</span><strong>14 ms</strong></div>
-            <div class="metric"><span>Devices</span><strong>8/8</strong></div>
+            <div class="metric"><span>CPU</span><strong>56%</strong></div>
+            <div class="metric"><span>RAM</span><strong>58%</strong></div>
+            <div class="metric"><span>Storage</span><strong>13%</strong></div>
+            <div class="metric"><span>Temperature</span><strong>59 C</strong></div>
+            <div class="metric"><span>ISP identity</span><strong>Cox</strong></div>
           </div>
         </section>
         <section class="card">
           <h2>System</h2><p class="kicker">Connection and firmware information.</p>
           <dl class="system">
             <dt>Wi-Fi</dt><dd>Connected</dd><dt>IP address</dt><dd>DHCP assigned</dd>
-            <dt>Browser address</dt><dd>unifi-sentinel.local</dd><dt>Firmware</dt><dd>0.2.0</dd>
+            <dt>Browser address</dt><dd>unifi-sentinel.local</dd><dt>Firmware</dt><dd>0.2.2</dd>
             <dt>GitHub updates</dt><dd class="update">Firmware is current</dd>
           </dl>
         </section>
@@ -80,11 +89,19 @@
       <div>
         <section class="card">
           <h2>Sentinel settings</h2><p class="kicker">Change the console connection, refresh rate, and display behavior.</p>
-          <label>UniFi console IP or hostname</label><input value="192.168.1.1" readonly>
+          <label>UniFi console IP or hostname</label><input value="udm.example.lan" readonly>
           <p class="help">Local console only.</p>
-          <label>Read-only API key</label><input type="password" placeholder="Saved — enter a value only to replace it" readonly>
+          <label>Local Network API key</label><input type="password" placeholder="Saved — enter a value only to replace it" readonly>
           <p class="help"><span class="saved">A key is saved locally on the device.</span></p>
+          <details class="info"><summary>About the local Network key</summary><p>Create this on the UDM under <strong>Network → Settings → Control Plane → Integrations</strong>. It enables clients, device counts, WAN throughput, CPU, and RAM over your LAN.</p></details>
+          <label>Site Manager API key</label><input type="password" placeholder="Saved — enter a value only to replace it" readonly>
+          <p class="help"><span class="saved">A Site Manager key is saved locally on the device.</span></p>
+          <details class="info"><summary>About the Site Manager key</summary><p>Create a separate key at <strong>unifi.ui.com → Settings → API Keys</strong>. It enables ISP identity, latency, packet loss, and uptime. Do not reuse the local key.</p></details>
           <label>Site ID</label><input value="Auto-detect" readonly>
+          <p class="help">Leave blank to use the first Network site returned by the console.</p>
+          <label>Enhanced UDM bridge token</label><input type="password" placeholder="Saved — enter a value only to replace it" readonly>
+          <p class="help"><span class="saved">Enhanced UDM monitoring is configured.</span></p>
+          <details class="info" open><summary>About the Enhanced UDM token</summary><p>This is a random password printed by Sentinel's optional UDM installer—not a key from the UniFi interface. It enables only storage and temperature through the LAN-only bridge on HTTPS port 9445.</p></details>
           <div class="grid2"><div><label>Refresh seconds</label><input value="5" readonly></div><div><label>Brightness</label><input value="255" readonly></div></div>
           <label>WAN latency warning (ms)</label><input value="80" readonly>
           <button type="button">Save and apply</button>
