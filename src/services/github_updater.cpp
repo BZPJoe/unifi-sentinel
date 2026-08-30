@@ -20,10 +20,10 @@ constexpr uint32_t kClockTimeoutMs = 8000;
 constexpr size_t kManifestLimitBytes = 4096;
 constexpr size_t kDownloadBufferBytes = 1024;
 
-// GitHub's raw-content and release-asset hosts currently chain to ISRG Root
-// X1. Keeping the root in firmware lets the updater authenticate GitHub rather
-// than disabling TLS certificate checks.
-constexpr char kIsrgRootX1[] PROGMEM = R"pem(-----BEGIN CERTIFICATE-----
+// GitHub currently uses separate public CA chains for raw content and the
+// github.com release redirect. Keep both roots in firmware so every hop is
+// authenticated without disabling TLS certificate checks.
+constexpr char kGithubRootCAs[] PROGMEM = R"pem(-----BEGIN CERTIFICATE-----
 MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw
 TzELMAkGA1UEBhMCVVMxKTAnBgNVBAoTIEludGVybmV0IFNlY3VyaXR5IFJlc2Vh
 cmNoIEdyb3VwMRUwEwYDVQQDEwxJU1JHIFJvb3QgWDEwHhcNMTUwNjA0MTEwNDM4
@@ -53,6 +53,20 @@ oyi3B43njTOQ5yOf+1CceWxG1bQVs5ZufpsMljq4Ui0/1lvh+wjChP4kqKOJ2qxq
 4RgqsahDYVvTH9w7jXbyLeiNdd8XM2w9U/t7y0Ff/9yi0GE44Za4rF2LN9d11TPA
 mRGunUHBcnWEvgJBQl9nJEiU0Zsnvgc/ubhPgXRR4Xq37Z0j4r7g1SgEEzwxA57d
 emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
+-----END CERTIFICATE-----
+-----BEGIN CERTIFICATE-----
+MIICOjCCAcGgAwIBAgIQQvLM2htpN0RfFf51KBC49DAKBggqhkjOPQQDAzBfMQsw
+CQYDVQQGEwJHQjEYMBYGA1UEChMPU2VjdGlnbyBMaW1pdGVkMTYwNAYDVQQDEy1T
+ZWN0aWdvIFB1YmxpYyBTZXJ2ZXIgQXV0aGVudGljYXRpb24gUm9vdCBFNDYwHhcN
+MjEwMzIyMDAwMDAwWhcNNDYwMzIxMjM1OTU5WjBfMQswCQYDVQQGEwJHQjEYMBYG
+A1UEChMPU2VjdGlnbyBMaW1pdGVkMTYwNAYDVQQDEy1TZWN0aWdvIFB1YmxpYyBT
+ZXJ2ZXIgQXV0aGVudGljYXRpb24gUm9vdCBFNDYwdjAQBgcqhkjOPQIBBgUrgQQA
+IgNiAAR2+pmpbiDt+dd34wc7qNs9Xzjoq1WmVk/WSOrsfy2qw7LFeeyZYX8QeccC
+WvkEN/U0NSt3zn8gj1KjAIns1aeibVvjS5KToID1AZTc8GgHHs3u/iVStSBDHBv+
+6xnOQ6OjQjBAMB0GA1UdDgQWBBTRItpMWfFLXyY4qp3W7usNw/upYTAOBgNVHQ8B
+Af8EBAMCAYYwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAwNnADBkAjAn7qRa
+qCG76UeXlImldCBteU/IvZNeWBj7LRoAasm4PdCkT0RHlAFWovgzJQxC36oCMB3q
+4S6ILuH5px0CMk7yn2xVdOOurvulGu7t0vzCAxHrRVxgED1cf5kDW21USAGKcw==
 -----END CERTIFICATE-----
 )pem";
 
@@ -127,7 +141,7 @@ bool validManifest(const Manifest& manifest) {
 
 GithubUpdateResult loadManifest(Manifest& manifest) {
   WiFiClientSecure tls;
-  tls.setCACert(kIsrgRootX1);
+  tls.setCACert(kGithubRootCAs);
   tls.setTimeout(kHttpTimeoutMs / 1000);
 
   HTTPClient http;
@@ -179,7 +193,7 @@ GithubUpdateResult loadManifest(Manifest& manifest) {
 
 GithubUpdateResult installFirmware(const Manifest& manifest) {
   WiFiClientSecure tls;
-  tls.setCACert(kIsrgRootX1);
+  tls.setCACert(kGithubRootCAs);
   tls.setTimeout(kHttpTimeoutMs / 1000);
 
   HTTPClient http;

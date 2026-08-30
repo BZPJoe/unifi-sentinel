@@ -5,7 +5,7 @@
 
 namespace config {
 
-constexpr char kFirmwareVersion[] = "0.2.1";
+constexpr char kFirmwareVersion[] = "0.2.2";
 constexpr char kProductName[] = "UniFi Sentinel";
 
 constexpr char kGithubOwner[] = "BZPJoe";
