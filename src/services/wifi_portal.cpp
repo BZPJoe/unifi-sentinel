@@ -32,7 +32,6 @@ UnifiSnapshot telemetry;
 
 char hostValue[65] = {};
 char keyValue[193] = {};
-char cloudKeyValue[193] = {};
 char siteValue[65] = {};
 char enhancedValue[129] = {};
 char pollValue[5] = {};
@@ -57,9 +56,6 @@ WiFiManagerParameter hostParam("sentinel_host", "UniFi console IP / hostname",
                                hostValue, 64, kHostAttrs);
 WiFiManagerParameter keyParam("sentinel_key", "Read-only API key", keyValue,
                               192, kKeyAttrs);
-WiFiManagerParameter cloudKeyParam("sentinel_cloud_key",
-                                   "Site Manager API key (optional)",
-                                   cloudKeyValue, 192, kKeyAttrs);
 WiFiManagerParameter siteParam("sentinel_site", "Site ID (blank = auto)",
                                siteValue, 64, kSiteAttrs);
 WiFiManagerParameter enhancedParam(
@@ -174,7 +170,7 @@ constexpr char kPageEnd[] = R"html(
 <form action="/sentinel/refresh" method="post"><button type="submit">Refresh now</button></form>
 <form action="/sentinel/update-check" method="post"><button type="submit">Check updates</button></form></div>
 <form action="/sentinel/reset" method="post" onsubmit="return confirm('Erase Wi-Fi and Sentinel settings?')"><button class="danger" type="submit">Factory reset display</button></form></section>
-<p class="foot">API and Enhanced UDM tokens are stored only on this ESP32 and are never shown back in the browser. Use a read-only UniFi API key.</p>
+<p class="foot">The local API and Enhanced UDM tokens are stored only on this ESP32 and are never shown back in the browser. Telemetry stays on your LAN.</p>
 </main><script>
 async function updateStatus(){try{const r=await fetch('/sentinel/status',{cache:'no-store'});const s=await r.json();
 document.getElementById('health').textContent=s.health;document.getElementById('health').className=s.health==='NOMINAL'?'':'warn';
@@ -182,7 +178,8 @@ const set=(id,value)=>{const e=document.getElementById(id);if(e)e.textContent=va
 set('clients',s.clients);set('aps',s.ap);set('switches',s.sw);set('gateways',s.gw);
 set('wanDown',s.wanDown);set('wanUp',s.wanUp);set('cpu',s.cpu);set('ram',s.ram);
 set('storage',s.storage);set('temperature',s.temperature);set('ispLatency',s.ispLatency);
-set('packetLoss',s.packetLoss);set('ispUptime',s.ispUptime);set('ispName',s.ispName);
+set('ispLatencyMax',s.ispLatencyMax);set('wanState',s.wanState);
+set('ispUptime',s.ispUptime);set('ispName',s.ispName);
 }catch(e){}}setInterval(updateStatus,5000);setTimeout(updateStatus,700);
 </script></body></html>)html";
 
@@ -217,7 +214,7 @@ const char* healthText() {
       telemetry.gatewayTemperatureC >= 80.0f) return "DEGRADED";
   if (telemetry.ispAverageLatencyMs >= 0 &&
       telemetry.ispAverageLatencyMs > settings.latencyWarnMs) return "DEGRADED";
-  if (telemetry.ispPacketLossPct > 1.0f) return "DEGRADED";
+  if (telemetry.wanStateValid && !telemetry.wanPrimaryAlive) return "DEGRADED";
   if (telemetry.ispUptimePct >= 0.0f && telemetry.ispUptimePct < 99.0f)
     return "DEGRADED";
   return "NOMINAL";
@@ -241,7 +238,6 @@ void refreshParamValues() {
   const SentinelSettings settings = settingsGet();
   snprintf(hostValue, sizeof(hostValue), "%s", settings.consoleHost.c_str());
   keyValue[0] = '\0';
-  cloudKeyValue[0] = '\0';
   enhancedValue[0] = '\0';
   snprintf(siteValue, sizeof(siteValue), "%s", settings.siteId.c_str());
   snprintf(pollValue, sizeof(pollValue), "%u", settings.pollSeconds);
@@ -249,7 +245,6 @@ void refreshParamValues() {
   snprintf(latencyValue, sizeof(latencyValue), "%u", settings.latencyWarnMs);
   hostParam.setValue(hostValue, 64);
   keyParam.setValue(keyValue, 192);
-  cloudKeyParam.setValue(cloudKeyValue, 192);
   siteParam.setValue(siteValue, 64);
   enhancedParam.setValue(enhancedValue, 128);
   pollParam.setValue(pollValue, 4);
@@ -257,13 +252,12 @@ void refreshParamValues() {
   latencyParam.setValue(latencyValue, 4);
 }
 
-bool saveValues(const String& host, const String& key, const String& cloudKey,
-                const String& site, const String& enhanced, long poll,
+bool saveValues(const String& host, const String& key, const String& site,
+                const String& enhanced, long poll,
                 long brightness, long latency) {
   SentinelSettings settings = settingsGet();
   settings.consoleHost = host;
   if (!key.isEmpty()) settings.apiKey = key;
-  if (!cloudKey.isEmpty()) settings.siteManagerApiKey = cloudKey;
   settings.siteId = site;
   if (!enhanced.isEmpty()) settings.enhancedToken = enhanced;
   settings.pollSeconds = static_cast<uint16_t>(poll);
@@ -277,8 +271,7 @@ bool saveValues(const String& host, const String& key, const String& cloudKey,
 }
 
 void onParamsSaved() {
-  saveValues(hostParam.getValue(), keyParam.getValue(),
-             cloudKeyParam.getValue(), siteParam.getValue(),
+  saveValues(hostParam.getValue(), keyParam.getValue(), siteParam.getValue(),
              enhancedParam.getValue(),
              String(pollParam.getValue()).toInt(),
              String(brightnessParam.getValue()).toInt(),
@@ -295,7 +288,7 @@ void sendHomePage() {
 
   String live;
   live.reserve(3600);
-  live += "<section class='card'><h2>Live UDM telemetry</h2><p class='kicker'>Live gateway data from the local Network API plus five-minute ISP quality from Site Manager.</p>";
+  live += "<section class='card'><h2>Live UDM telemetry</h2><p class='kicker'>Gateway, WAN, ISP, and system health gathered entirely over your local network.</p>";
   live += "<div class='health'><div><small>System status</small><strong id='health'>";
   live += healthText();
   live += "</strong></div><span class='pulse'></span></div><div class='metrics'>";
@@ -327,8 +320,16 @@ void sendHomePage() {
                      ? String(telemetry.ispAverageLatencyMs) + " ms"
                      : "--") +
           "</strong></div>";
-  live += "<div class='metric'><span>Packet loss</span><strong id='packetLoss'>" +
-          formatPercent(telemetry.ispPacketLossPct) + "</strong></div>";
+  live += "<div class='metric'><span>Max latency</span><strong id='ispLatencyMax'>" +
+          String(telemetry.ispMaximumLatencyMs >= 0
+                     ? String(telemetry.ispMaximumLatencyMs) + " ms"
+                     : "--") +
+          "</strong></div>";
+  live += "<div class='metric'><span>WAN state</span><strong id='wanState'>" +
+          String(telemetry.wanStateValid
+                     ? (telemetry.wanPrimaryAlive ? "ONLINE" : "OFFLINE")
+                     : "--") +
+          "</strong></div>";
   live += "<div class='metric'><span>WAN uptime</span><strong id='ispUptime'>" +
           formatPercent(telemetry.ispUptimePct) + "</strong></div>";
   live += "<div class='metric'><span>ISP</span><strong id='ispName'>" +
@@ -341,10 +342,6 @@ void sendHomePage() {
   if (!telemetry.error.isEmpty()) {
     live += "<div class='notice'>" + htmlEscape(telemetry.error) + "</div>";
   }
-  if (!telemetry.cloudError.isEmpty()) {
-    live += "<div class='notice'>Site Manager: " +
-            htmlEscape(telemetry.cloudError) + "</div>";
-  }
   if (!settings.enhancedToken.isEmpty() &&
       !telemetry.enhancedError.isEmpty()) {
     live += "<div class='notice'>Enhanced UDM: " +
@@ -354,8 +351,8 @@ void sendHomePage() {
   manager.server->sendContent(live);
 
   String form;
-  form.reserve(2400);
-  form += "<section class='card'><h2>Sentinel settings</h2><p class='kicker'>Three different credentials unlock different telemetry. Tap each info icon before replacing a saved value.</p>";
+  form.reserve(2300);
+  form += "<section class='card'><h2>Sentinel settings</h2><p class='kicker'>Two local credentials unlock all telemetry. Tap an info icon before replacing a saved value.</p>";
   form += "<form action='/sentinel/save' method='post'>";
   form += "<label for='host'>UniFi console IP or hostname</label><input id='host' name='host' maxlength='64' value='" + htmlEscape(settings.consoleHost) + "' required>";
   form += "<p class='help'>Local console only; for example 192.168.1.1.</p>";
@@ -363,26 +360,17 @@ void sendHomePage() {
   form += settings.apiKey.isEmpty() ? "Paste the API key" : "Saved — enter a value only to replace it";
   form += "'><p class='help'><span class='saved'>";
   form += settings.apiKey.isEmpty() ? "No key saved." : "A key is saved locally on the device.";
-  form += "</span></p><details class='key-help'><summary><span class='info-icon'>i</span>About the local Network key</summary><p><strong>Source:</strong> your UDM Pro's UniFi Network application under Settings &rarr; Control Plane &rarr; Integrations. <strong>Connection:</strong> stays on your LAN and is sent only to the console above. <strong>Enables:</strong> devices, clients, AP/switch/gateway counts, WAN throughput, CPU, and RAM. This is not the Site Manager key.</p></details>";
-  form += "<label for='cloudkey'>Site Manager API key</label><input id='cloudkey' name='cloudkey' type='password' maxlength='192' autocomplete='new-password' placeholder='";
-  form += settings.siteManagerApiKey.isEmpty()
-              ? "Optional — enables ISP quality and identity"
-              : "Saved — enter a value only to replace it";
-  form += "'><p class='help'><span class='saved'>";
-  form += settings.siteManagerApiKey.isEmpty()
-              ? "Create this separate key in UniFi Site Manager. It is only sent to api.ui.com over verified HTTPS."
-              : "A Site Manager key is saved locally on the device.";
-  form += "</span></p><details class='key-help'><summary><span class='info-icon'>i</span>About the Site Manager key</summary><p><strong>Source:</strong> <a href='https://unifi.ui.com' target='_blank' rel='noopener'>unifi.ui.com</a> under Settings &rarr; API Keys &rarr; Create New API Key. <strong>Connection:</strong> sent only to api.ui.com using verified HTTPS. <strong>Enables:</strong> ISP name, latency, packet loss, and WAN uptime. It must belong to a UI account that can access this UDM. Do not paste the local Network key here.</p></details>";
+  form += "</span></p><details class='key-help'><summary><span class='info-icon'>i</span>About the local Network key</summary><p><strong>Source:</strong> your UDM Pro's UniFi Network application under Settings &rarr; Control Plane &rarr; Integrations. <strong>Connection:</strong> stays on your LAN and is sent only to the console above. <strong>Enables:</strong> devices, clients, AP/switch/gateway counts, WAN throughput, CPU, and RAM.</p></details>";
   form += "<label for='site'>Site ID</label><input id='site' name='site' maxlength='64' value='" + htmlEscape(settings.siteId) + "' placeholder='Auto-detect'><p class='help'>Leave blank to use the first Network site returned by the console.</p>";
   form += "<label for='enhanced'>Enhanced UDM bridge token</label><input id='enhanced' name='enhanced' type='password' maxlength='128' autocomplete='new-password' placeholder='";
   form += settings.enhancedToken.isEmpty()
-              ? "Optional — enables storage and temperature"
+              ? "Optional — enables enhanced local UDM telemetry"
               : "Saved — enter a value only to replace it";
   form += "'><p class='help'><span class='saved'>";
   form += settings.enhancedToken.isEmpty()
               ? "Not configured. CPU and RAM still use the supported API."
               : "Enhanced UDM monitoring is configured.";
-  form += "</span></p><details class='key-help'><summary><span class='info-icon'>i</span>About the Enhanced UDM token</summary><p><strong>What it is:</strong> a unique random password generated by the optional Sentinel bridge installed on the UDM Pro. It does not come from any UniFi settings page. <strong>How to get it:</strong> run the <a href='https://github.com/BZPJoe/unifi-sentinel/tree/main/tools/enhanced-udm' target='_blank' rel='noopener'>Enhanced UDM installer</a> over SSH as root; the installer prints the token once for this field. <strong>Connection:</strong> LAN-only to the limited bridge on HTTPS port 9445. <strong>Enables:</strong> storage and temperature. If this page already says configured, do not replace it unless the bridge was reinstalled with a new token.</p></details>";
+  form += "</span></p><details class='key-help'><summary><span class='info-icon'>i</span>About the Enhanced UDM token</summary><p><strong>What it is:</strong> a unique random password generated by the optional Sentinel bridge installed on the UDM Pro. It does not come from any UniFi settings page. <strong>How to get it:</strong> run the <a href='https://github.com/BZPJoe/unifi-sentinel/tree/main/tools/enhanced-udm' target='_blank' rel='noopener'>Enhanced UDM installer</a> over SSH as root; the installer prints the token once for this field. <strong>Connection:</strong> LAN-only to the limited bridge on HTTPS port 9445. Nothing is sent to UniFi Site Manager or another cloud telemetry service. <strong>Enables:</strong> storage, temperature, ISP identity, WAN state, five-minute latency, and rolling 24-hour WAN uptime. If this page already says configured, do not replace it unless the bridge was reinstalled with a new token.</p></details>";
   form += "<div class='grid2'><div><label for='poll'>Refresh seconds</label><input id='poll' name='poll' type='number' min='5' max='300' step='1' value='" + String(settings.pollSeconds) + "'></div>";
   form += "<div><label for='bright'>Brightness</label><input id='bright' name='bright' type='number' min='20' max='255' step='5' value='" + String(settings.brightness) + "'></div></div>";
   form += "<label for='warn'>ISP latency warning (ms)</label><input id='warn' name='warn' type='number' min='10' max='999' step='5' value='" + String(settings.latencyWarnMs) + "'>";
@@ -398,8 +386,8 @@ void sendHomePage() {
   system += "<dt>Firmware</dt><dd>" + String(config::kFirmwareVersion) + "</dd>";
   system += "<dt>Updates</dt><dd>" + htmlEscape(updaterStatus) + "</dd>";
   system += "<dt>API key</dt><dd>" + String(settings.apiKey.isEmpty() ? "Not configured" : "Saved (hidden)") + "</dd>";
-  system += "<dt>Site Manager key</dt><dd>" + String(settings.siteManagerApiKey.isEmpty() ? "Not configured" : "Saved (hidden)") + "</dd>";
   system += "<dt>Enhanced UDM</dt><dd>" + String(settings.enhancedToken.isEmpty() ? "Not configured" : "Enabled (token hidden)") + "</dd>";
+  system += "<dt>Telemetry path</dt><dd>Local LAN only</dd>";
   system += "</dl></section>";
   manager.server->sendContent(system);
   manager.server->sendContent_P(kPageEnd, sizeof(kPageEnd) - 1);
@@ -433,7 +421,6 @@ void installRoutes() {
   });
   manager.server->on("/sentinel/save", HTTP_POST, []() {
     if (!saveValues(manager.server->arg("host"), manager.server->arg("key"),
-                    manager.server->arg("cloudkey"),
                     manager.server->arg("site"), manager.server->arg("enhanced"),
                     manager.server->arg("poll").toInt(),
                     manager.server->arg("bright").toInt(),
@@ -457,7 +444,8 @@ void installRoutes() {
     json += ",\"storage\":\"" + formatPercent(telemetry.gatewayStoragePct) + "\"";
     json += ",\"temperature\":\"" + String(telemetry.gatewayTemperatureC >= 0.0f ? String(telemetry.gatewayTemperatureC, 1) + " C" : "--") + "\"";
     json += ",\"ispLatency\":\"" + String(telemetry.ispAverageLatencyMs >= 0 ? String(telemetry.ispAverageLatencyMs) + " ms" : "--") + "\"";
-    json += ",\"packetLoss\":\"" + formatPercent(telemetry.ispPacketLossPct) + "\"";
+    json += ",\"ispLatencyMax\":\"" + String(telemetry.ispMaximumLatencyMs >= 0 ? String(telemetry.ispMaximumLatencyMs) + " ms" : "--") + "\"";
+    json += ",\"wanState\":\"" + String(telemetry.wanStateValid ? (telemetry.wanPrimaryAlive ? "ONLINE" : "OFFLINE") : "--") + "\"";
     json += ",\"ispUptime\":\"" + formatPercent(telemetry.ispUptimePct) + "\"";
     json += ",\"ispName\":\"" + jsonEscape(telemetry.ispName.isEmpty() ? String("--") : telemetry.ispName) + "\"";
     json += ",\"error\":\"" + jsonEscape(telemetry.error) + "\"}";
@@ -501,7 +489,6 @@ void ensureManager() {
   manager.setShowInfoUpdate(false);
   manager.addParameter(&hostParam);
   manager.addParameter(&keyParam);
-  manager.addParameter(&cloudKeyParam);
   manager.addParameter(&siteParam);
   manager.addParameter(&enhancedParam);
   manager.addParameter(&pollParam);

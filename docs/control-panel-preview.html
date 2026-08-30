@@ -63,7 +63,7 @@
     <div class="layout">
       <div>
         <section class="card">
-          <h2>Live network</h2><p class="kicker">Current telemetry from the UniFi Network API.</p>
+          <h2>Live UDM telemetry</h2><p class="kicker">Gateway, WAN, ISP, and system health gathered entirely over the local network.</p>
           <div class="health"><div><small>System status</small><strong>NOMINAL</strong></div><span class="pulse"></span></div>
           <div class="metrics">
             <div class="metric"><span>Clients</span><strong>219</strong></div>
@@ -74,6 +74,10 @@
             <div class="metric"><span>RAM</span><strong>58%</strong></div>
             <div class="metric"><span>Storage</span><strong>13%</strong></div>
             <div class="metric"><span>Temperature</span><strong>59 C</strong></div>
+            <div class="metric"><span>ISP latency</span><strong>7 ms</strong></div>
+            <div class="metric"><span>Max latency</span><strong>14 ms</strong></div>
+            <div class="metric"><span>WAN state</span><strong>Online</strong></div>
+            <div class="metric"><span>WAN uptime</span><strong>100%</strong></div>
             <div class="metric"><span>ISP identity</span><strong>Cox</strong></div>
           </div>
         </section>
@@ -81,27 +85,25 @@
           <h2>System</h2><p class="kicker">Connection and firmware information.</p>
           <dl class="system">
             <dt>Wi-Fi</dt><dd>Connected</dd><dt>IP address</dt><dd>DHCP assigned</dd>
-            <dt>Browser address</dt><dd>unifi-sentinel.local</dd><dt>Firmware</dt><dd>0.2.2</dd>
+            <dt>Browser address</dt><dd>unifi-sentinel.local</dd><dt>Firmware</dt><dd>0.3.0</dd>
             <dt>GitHub updates</dt><dd class="update">Firmware is current</dd>
+            <dt>Telemetry path</dt><dd>Local LAN only</dd>
           </dl>
         </section>
       </div>
       <div>
         <section class="card">
-          <h2>Sentinel settings</h2><p class="kicker">Change the console connection, refresh rate, and display behavior.</p>
+          <h2>Sentinel settings</h2><p class="kicker">Two local credentials unlock all telemetry. Tap an info icon before replacing a saved value.</p>
           <label>UniFi console IP or hostname</label><input value="udm.example.lan" readonly>
           <p class="help">Local console only.</p>
           <label>Local Network API key</label><input type="password" placeholder="Saved — enter a value only to replace it" readonly>
           <p class="help"><span class="saved">A key is saved locally on the device.</span></p>
           <details class="info"><summary>About the local Network key</summary><p>Create this on the UDM under <strong>Network → Settings → Control Plane → Integrations</strong>. It enables clients, device counts, WAN throughput, CPU, and RAM over your LAN.</p></details>
-          <label>Site Manager API key</label><input type="password" placeholder="Saved — enter a value only to replace it" readonly>
-          <p class="help"><span class="saved">A Site Manager key is saved locally on the device.</span></p>
-          <details class="info"><summary>About the Site Manager key</summary><p>Create a separate key at <strong>unifi.ui.com → Settings → API Keys</strong>. It enables ISP identity, latency, packet loss, and uptime. Do not reuse the local key.</p></details>
           <label>Site ID</label><input value="Auto-detect" readonly>
           <p class="help">Leave blank to use the first Network site returned by the console.</p>
           <label>Enhanced UDM bridge token</label><input type="password" placeholder="Saved — enter a value only to replace it" readonly>
           <p class="help"><span class="saved">Enhanced UDM monitoring is configured.</span></p>
-          <details class="info" open><summary>About the Enhanced UDM token</summary><p>This is a random password printed by Sentinel's optional UDM installer—not a key from the UniFi interface. It enables only storage and temperature through the LAN-only bridge on HTTPS port 9445.</p></details>
+          <details class="info" open><summary>About the Enhanced UDM token</summary><p>This is a random password printed by Sentinel's optional UDM installer—not a key from the UniFi interface. The LAN-only bridge on HTTPS port 9445 enables storage, temperature, ISP identity, WAN state, five-minute latency, and rolling 24-hour uptime. Nothing is sent to a cloud telemetry service.</p></details>
           <div class="grid2"><div><label>Refresh seconds</label><input value="5" readonly></div><div><label>Brightness</label><input value="255" readonly></div></div>
           <label>WAN latency warning (ms)</label><input value="80" readonly>
           <button type="button">Save and apply</button>
@@ -113,7 +115,7 @@
       <div class="actions"><span class="button">Configure Wi-Fi</span><button type="button">Refresh now</button><button type="button">Check updates</button></div>
       <button class="danger" type="button">Factory reset display</button>
     </section>
-    <p class="foot">Preview data only. The API key is stored on the ESP32 and is never shown back in the browser.</p>
+    <p class="foot">Preview data only. Both local tokens are stored on the ESP32 and are never shown back in the browser. Telemetry stays on the LAN.</p>
   </main>
 </body>
 </html>

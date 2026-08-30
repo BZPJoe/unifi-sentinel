@@ -159,7 +159,7 @@ def make_frame(base: Image.Image, frame: int, fps: int) -> Image.Image:
     detail = (
         f"{clients} CLIENTS",
         "DSK 13% TMP 59C",
-        "14ms L0.0 U100",
+        "LAT 7ms UP 100",
     )[detail_frame]
     centered(draw, (120, 146), detail, FONT_CLIENTS, CYAN_SOFT)
 

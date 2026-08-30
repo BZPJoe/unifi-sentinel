@@ -34,21 +34,21 @@ struct UnifiSnapshot {
   String gatewayModel;
   String gatewayFirmware;
 
-  // Official Site Manager ISP telemetry. These values are five-minute
-  // samples, cached separately from the fast local Network API poll.
+  // Local ISP and WAN-quality telemetry from the read-only Enhanced UDM
+  // bridge. Latency is sourced from UniFi's local five-minute statistics.
   bool ispIdentityValid = false;
   bool ispQualityValid = false;
+  bool wanStateValid = false;
+  bool wanPrimaryAlive = false;
+  bool wanSecondaryPresent = false;
+  bool wanSecondaryAlive = false;
   int16_t ispAverageLatencyMs = -1;
+  int16_t ispMinimumLatencyMs = -1;
   int16_t ispMaximumLatencyMs = -1;
-  float ispPacketLossPct = -1.0f;
   float ispUptimePct = -1.0f;
   String ispName;
-  String ispOrganization;
-  String ispAsn;
-  String ispMetricTime;
-  String cloudSiteId;
-  String cloudHostId;
-  String cloudError;
+  String secondaryIspName;
+  uint64_t ispMetricTimeMs = 0;
 
   // Optional read-only Enhanced UDM bridge for telemetry that Ubiquiti does
   // not expose through the supported Network API.

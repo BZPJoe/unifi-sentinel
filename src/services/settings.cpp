@@ -43,7 +43,6 @@ String normalizeConsoleHost(String value) {
 void settingsInit() {
   current.consoleHost = config::kDefaultConsoleHost;
   current.apiKey = "";
-  current.siteManagerApiKey = "";
   current.siteId = "";
   current.enhancedToken = "";
   current.pollSeconds = config::kDefaultPollSeconds;
@@ -55,7 +54,6 @@ void settingsInit() {
   current.consoleHost = normalizeConsoleHost(
       prefs.getString("host", config::kDefaultConsoleHost));
   current.apiKey = prefs.getString("key", "");
-  current.siteManagerApiKey = prefs.getString("cloudkey", "");
   current.siteId = prefs.getString("site", "");
   current.enhancedToken = prefs.getString("enhanced", "");
   current.pollSeconds = clampPoll(
@@ -65,6 +63,14 @@ void settingsInit() {
   current.latencyWarnMs = clampLatency(
       prefs.getUShort("warn", config::kDefaultLatencyWarnMs));
   prefs.end();
+
+  // v0.3 moved ISP monitoring to the local Enhanced UDM bridge. Remove the
+  // obsolete cloud credential so it no longer remains in device storage.
+  Preferences migration;
+  if (migration.begin(kNamespace, false)) {
+    if (migration.isKey("cloudkey")) migration.remove("cloudkey");
+    migration.end();
+  }
 }
 
 SentinelSettings settingsGet() { return current; }
@@ -74,7 +80,6 @@ bool settingsSave(const SentinelSettings& value) {
   next.consoleHost = normalizeConsoleHost(next.consoleHost);
   next.siteId.trim();
   next.apiKey.trim();
-  next.siteManagerApiKey.trim();
   next.enhancedToken.trim();
   next.pollSeconds = clampPoll(next.pollSeconds);
   next.brightness = clampBrightness(next.brightness);
@@ -97,13 +102,7 @@ bool settingsSave(const SentinelSettings& value) {
   } else {
     ok &= prefs.putString("site", next.siteId) > 0;
   }
-  if (!next.siteManagerApiKey.isEmpty()) {
-    ok &= prefs.putString("cloudkey", next.siteManagerApiKey) > 0;
-  } else if (current.siteManagerApiKey.isEmpty()) {
-    prefs.remove("cloudkey");
-  } else {
-    next.siteManagerApiKey = current.siteManagerApiKey;
-  }
+  prefs.remove("cloudkey");
   if (!next.enhancedToken.isEmpty()) {
     ok &= prefs.putString("enhanced", next.enhancedToken) > 0;
   } else if (current.enhancedToken.isEmpty()) {

@@ -140,7 +140,7 @@ bool nominal() {
   if (latest.ispAverageLatencyMs >= 0 &&
       latest.ispAverageLatencyMs > latencyWarnMs)
     return false;
-  if (latest.ispPacketLossPct > 1.0f) return false;
+  if (latest.wanStateValid && !latest.wanPrimaryAlive) return false;
   return latest.ispUptimePct < 0.0f || latest.ispUptimePct >= 99.0f;
 }
 
@@ -354,12 +354,11 @@ void drawWanField() {
   identity.trim();
   identity.toUpperCase();
   if (identity.length() > 19) identity.remove(19);
-  const bool keyRejected =
-      identity.isEmpty() && latest.cloudError.indexOf("401") >= 0;
+  const bool localError = identity.isEmpty() && !latest.enhancedError.isEmpty();
   const char* text = !identity.isEmpty()
                          ? identity.c_str()
-                         : (keyRejected ? "ISP KEY ERR" : "ISP ID WAIT");
-  prepareTextField(wanField, keyRejected ? kAmber : kCyanSoft);
+                         : (localError ? "LOCAL ERR" : "LOCAL WAIT");
+  prepareTextField(wanField, localError ? kAmber : kCyanSoft);
   if (identity.length() > 11) {
     wanField.setFont(&lgfx_fonts::Font0);
   } else {
@@ -395,12 +394,14 @@ void drawClientsField() {
       }
       break;
     default:
-      if (latest.ispQualityValid) {
-        snprintf(text, sizeof(text), "%dms L%.1f U%.0f",
-                 latest.ispAverageLatencyMs, latest.ispPacketLossPct,
-                 latest.ispUptimePct);
+      if (latest.wanStateValid && !latest.wanPrimaryAlive) {
+        snprintf(text, sizeof(text), "WAN OFFLINE");
+        color = kAmber;
+      } else if (latest.ispQualityValid) {
+        snprintf(text, sizeof(text), "LAT %dms UP %.0f",
+                 latest.ispAverageLatencyMs, latest.ispUptimePct);
         if (latest.ispAverageLatencyMs > latencyWarnMs ||
-            latest.ispPacketLossPct > 1.0f)
+            (latest.ispUptimePct >= 0.0f && latest.ispUptimePct < 99.0f))
           color = kAmber;
       } else {
         snprintf(text, sizeof(text), "QUALITY WAIT");

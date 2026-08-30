@@ -34,6 +34,12 @@ if [ ! -x /usr/bin/ubios-udapi-client ]; then
   exit 1
 fi
 
+if [ ! -x /usr/bin/mongo ] || [ ! -S /data/unifi/run/mongodb-27117.sock ]; then
+  echo "This console does not provide the local UniFi Network statistics database." >&2
+  echo "Local ISP telemetry is supported only on compatible UniFi OS consoles." >&2
+  exit 1
+fi
+
 if [ ! -f /data/unifi-core/config/http/local-certs.conf ]; then
   echo "The UniFi OS local certificate configuration was not found." >&2
   exit 1
@@ -100,13 +106,27 @@ if ! nginx -t; then
 fi
 
 systemctl daemon-reload
-systemctl enable --now unifi-sentinel-telemetry.service
+systemctl enable unifi-sentinel-telemetry.service
+systemctl restart unifi-sentinel-telemetry.service
 systemctl reload nginx
 
 TOKEN="$(cat "${TOKEN_FILE}")"
-curl -kfsS --max-time 8 \
-  -H "X-Sentinel-Token: ${TOKEN}" \
-  https://127.0.0.1:9445/v1/health >/dev/null
+ATTEMPT=0
+READY=0
+while [ "${ATTEMPT}" -lt 10 ]; do
+  if curl -kfsS --max-time 8 \
+    -H "X-Sentinel-Token: ${TOKEN}" \
+    https://127.0.0.1:9445/v1/health >/dev/null 2>&1; then
+    READY=1
+    break
+  fi
+  ATTEMPT=$((ATTEMPT + 1))
+  sleep 1
+done
+if [ "${READY}" -ne 1 ]; then
+  echo "The bridge service did not become ready within 10 seconds." >&2
+  exit 1
+fi
 
 echo
 echo "UniFi Sentinel enhanced telemetry is installed and responding."

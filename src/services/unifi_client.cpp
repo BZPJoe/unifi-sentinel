@@ -5,41 +5,13 @@
 #include <WiFiClientSecure.h>
 
 #include <cmath>
-#include <ctime>
 
 namespace services {
 namespace {
 
 constexpr uint32_t kHttpTimeoutMs = 9000;
 constexpr unsigned long kInventoryRefreshMs = 30000UL;
-constexpr unsigned long kCloudRefreshMs = 5UL * 60UL * 1000UL;
-constexpr unsigned long kCloudRetryMs = 60UL * 1000UL;
 constexpr unsigned long kEnhancedRefreshMs = 15000UL;
-
-// api.ui.com currently chains to Amazon Root CA 1. Unlike the locally issued
-// console certificate, the public Site Manager connection must be verified
-// because it carries the user's API key across the internet.
-constexpr char kAmazonRootCa1[] PROGMEM = R"pem(-----BEGIN CERTIFICATE-----
-MIIDQTCCAimgAwIBAgITBmyfz5m/jAo54vB4ikPmljZbyjANBgkqhkiG9w0BAQsF
-ADA5MQswCQYDVQQGEwJVUzEPMA0GA1UEChMGQW1hem9uMRkwFwYDVQQDExBBbWF6
-b24gUm9vdCBDQSAxMB4XDTE1MDUyNjAwMDAwMFoXDTM4MDExNzAwMDAwMFowOTEL
-MAkGA1UEBhMCVVMxDzANBgNVBAoTBkFtYXpvbjEZMBcGA1UEAxMQQW1hem9uIFJv
-b3QgQ0EgMTCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBALJ4gHHKeNXj
-ca9HgFB0fW7Y14h29Jlo91ghYPl0hAEvrAIthtOgQ3pOsqTQNroBvo3bSMgHFzZM
-9O6II8c+6zf1tRn4SWiw3te5djgdYZ6k/oI2peVKVuRF4fn9tBb6dNqcmzU5L/qw
-IFAGbHrQgLKm+a/sRxmPUDgH3KKHOVj4utWp+UhnMJbulHheb4mjUcAwhmahRWa6
-VOujw5H5SNz/0egwLX0tdHA114gk957EWW67c4cX8jJGKLhD+rcdqsq08p8kDi1L
-93FcXmn/6pUCyziKrlA4b9v7LWIbxcceVOF34GfID5yHI9Y/QCB/IIDEgEw+OyQm
-jgSubJrIqg0CAwEAAaNCMEAwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMC
-AYYwHQYDVR0OBBYEFIQYzIU07LwMlJQuCFmcx7IQTgoIMA0GCSqGSIb3DQEBCwUA
-A4IBAQCY8jdaQZChGsV2USggNiMOruYou6r4lK5IpDB/G/wkjUu0yKGX9rbxenDI
-U5PMCCjjmCXPI6T53iHTfIUJrU6adTrCC2qJeHZERxhlbI1Bjjt/msv0tadQ1wUs
-N+gDS63pYaACbvXy8MWy7Vu33PqUXHeeE6V/Uq2V8viTO96LXFvKWlJbYK8U90vv
-o/ufQJVtMVT8QtPHRh8jrdkPSHCa2XV4cdFyQzR1bldZwgJcJmApzyMZFo6IQ6XU
-5MsI+yMRQ+hDKXJioaldXgjUkK642M4UwtBV8ob2xJNDd2ZhwLnoQdeXeGADbkpy
-rqXRfboQnoZsG4q5WTP468SQvvG5
------END CERTIFICATE-----
-)pem";
 
 struct JsonResponse {
   bool ok = false;
@@ -68,7 +40,6 @@ struct OptionalTelemetryCache {
 };
 
 InventoryCache inventoryCache;
-OptionalTelemetryCache cloudCache;
 OptionalTelemetryCache enhancedCache;
 
 uint32_t fingerprint(const String& value) {
@@ -153,30 +124,8 @@ JsonResponse getLocalJson(const SentinelSettings& settings,
                     nullptr);
 }
 
-JsonResponse getCloudJson(const SentinelSettings& settings,
-                          const String& path) {
-  const String& credential = settings.siteManagerApiKey.isEmpty()
-                                 ? settings.apiKey
-                                 : settings.siteManagerApiKey;
-  return getJsonUrl("https://api.ui.com" + path, "X-API-Key", credential,
-                    kAmazonRootCa1);
-}
-
-uint32_t cloudKeyFingerprint(const SentinelSettings& settings) {
-  return fingerprint(settings.siteManagerApiKey.isEmpty()
-                         ? settings.apiKey
-                         : settings.siteManagerApiKey);
-}
-
 String lowerCopy(String value) {
   value.toLowerCase();
-  return value;
-}
-
-String normalizedMac(String value) {
-  value.toLowerCase();
-  value.replace(":", "");
-  value.replace("-", "");
   return value;
 }
 
@@ -371,168 +320,6 @@ void fetchGatewayStatistics(const SentinelSettings& settings,
       !uplink.isNull();
 }
 
-bool makeMetricWindow(String& beginTimestamp, String& endTimestamp) {
-  const time_t now = time(nullptr);
-  if (now < 1700000000) {
-    configTime(0, 0, "time.cloudflare.com", "pool.ntp.org");
-    return false;
-  }
-  const time_t begin = now - 20 * 60;
-  struct tm beginUtc {};
-  struct tm endUtc {};
-  gmtime_r(&begin, &beginUtc);
-  gmtime_r(&now, &endUtc);
-  char beginBuffer[25];
-  char endBuffer[25];
-  strftime(beginBuffer, sizeof(beginBuffer), "%Y-%m-%dT%H:%M:%SZ", &beginUtc);
-  strftime(endBuffer, sizeof(endBuffer), "%Y-%m-%dT%H:%M:%SZ", &endUtc);
-  beginTimestamp = beginBuffer;
-  endTimestamp = endBuffer;
-  beginTimestamp.replace(":", "%3A");
-  endTimestamp.replace(":", "%3A");
-  return true;
-}
-
-void copyCloudTelemetry(const UnifiSnapshot& source,
-                        UnifiSnapshot& destination) {
-  destination.ispIdentityValid = source.ispIdentityValid;
-  destination.ispQualityValid = source.ispQualityValid;
-  destination.ispAverageLatencyMs = source.ispAverageLatencyMs;
-  destination.ispMaximumLatencyMs = source.ispMaximumLatencyMs;
-  destination.ispPacketLossPct = source.ispPacketLossPct;
-  destination.ispUptimePct = source.ispUptimePct;
-  destination.ispName = source.ispName;
-  destination.ispOrganization = source.ispOrganization;
-  destination.ispAsn = source.ispAsn;
-  destination.ispMetricTime = source.ispMetricTime;
-  destination.cloudSiteId = source.cloudSiteId;
-  destination.cloudHostId = source.cloudHostId;
-  destination.cloudError = source.cloudError;
-}
-
-void refreshCloudTelemetry(const SentinelSettings& settings,
-                           UnifiSnapshot& snapshot) {
-  cloudCache.attemptedAtMs = millis();
-  UnifiSnapshot next;
-
-  JsonResponse sites = getCloudJson(settings, "/v1/sites?pageSize=100");
-  if (!sites.ok) {
-    if (sites.status == 401) {
-      sites.error =
-          "Site Manager rejected the saved key (HTTP 401). Create a Site "
-          "Manager API key at unifi.ui.com; do not reuse the local Network "
-          "API key.";
-    }
-    if (cloudCache.valid) {
-      cloudCache.snapshot.cloudError = sites.error;
-      copyCloudTelemetry(cloudCache.snapshot, snapshot);
-    } else {
-      snapshot.cloudError = sites.error;
-    }
-    return;
-  }
-
-  const String wantedMac = normalizedMac(snapshot.gatewayMac);
-  JsonObjectConst matchedSite;
-  JsonArrayConst siteData = sites.document["data"].as<JsonArrayConst>();
-  for (JsonObjectConst site : siteData) {
-    if (matchedSite.isNull()) matchedSite = site;
-    const String candidate = normalizedMac(site["meta"]["gatewayMac"] | "");
-    if (!wantedMac.isEmpty() && candidate == wantedMac) {
-      matchedSite = site;
-      break;
-    }
-  }
-  if (matchedSite.isNull()) {
-    snapshot.cloudError = "Site Manager returned no matching site";
-    return;
-  }
-
-  next.cloudSiteId = matchedSite["siteId"] | "";
-  next.cloudHostId = matchedSite["hostId"] | "";
-  next.ispName = matchedSite["statistics"]["ispInfo"]["name"] | "";
-  next.ispOrganization =
-      matchedSite["statistics"]["ispInfo"]["organization"] | "";
-  next.ispUptimePct =
-      matchedSite["statistics"]["percentages"]["wanUptime"] | -1.0f;
-  next.ispIdentityValid = !next.ispName.isEmpty() ||
-                          !next.ispOrganization.isEmpty();
-
-  String beginTimestamp;
-  String endTimestamp;
-  if (!makeMetricWindow(beginTimestamp, endTimestamp)) {
-    next.cloudError = "Waiting for network time before ISP metrics";
-  } else {
-    const String path = "/ea/isp-metrics/5m?beginTimestamp=" + beginTimestamp +
-                        "&endTimestamp=" + endTimestamp;
-    JsonResponse metrics = getCloudJson(settings, path);
-    if (!metrics.ok) {
-      next.cloudError = metrics.error;
-    } else {
-      JsonObjectConst latestWan;
-      String latestMetricTime;
-      for (JsonObjectConst item : metrics.document["data"].as<JsonArrayConst>()) {
-        const String itemSiteId = item["siteId"] | "";
-        const String itemHostId = item["hostId"] | "";
-        if ((!next.cloudSiteId.isEmpty() && itemSiteId != next.cloudSiteId) ||
-            (!next.cloudHostId.isEmpty() && itemHostId != next.cloudHostId)) {
-          continue;
-        }
-        for (JsonObjectConst period : item["periods"].as<JsonArrayConst>()) {
-          const String metricTime = period["metricTime"] | "";
-          JsonObjectConst wan = period["data"]["wan"].as<JsonObjectConst>();
-          if (!wan.isNull() &&
-              (latestMetricTime.isEmpty() || metricTime > latestMetricTime)) {
-            latestMetricTime = metricTime;
-            latestWan = wan;
-          }
-        }
-      }
-      if (!latestWan.isNull()) {
-        next.ispAverageLatencyMs = latestWan["avgLatency"] | -1;
-        next.ispMaximumLatencyMs = latestWan["maxLatency"] | -1;
-        next.ispPacketLossPct = latestWan["packetLoss"] | -1.0f;
-        next.ispUptimePct = latestWan["uptime"] | next.ispUptimePct;
-        next.ispAsn = latestWan["ispAsn"] | "";
-        if (next.ispName.isEmpty()) next.ispName = latestWan["ispName"] | "";
-        next.ispMetricTime = latestMetricTime;
-        next.ispQualityValid = next.ispAverageLatencyMs >= 0 ||
-                               next.ispPacketLossPct >= 0.0f ||
-                               next.ispUptimePct >= 0.0f;
-      } else {
-        next.cloudError = "No recent ISP quality sample was returned";
-      }
-    }
-  }
-
-  cloudCache.valid = next.ispIdentityValid || next.ispQualityValid;
-  cloudCache.keyFingerprint = cloudKeyFingerprint(settings);
-  cloudCache.consoleHost = settings.consoleHost;
-  cloudCache.gatewayMac = normalizedMac(snapshot.gatewayMac);
-  cloudCache.fetchedAtMs = millis();
-  cloudCache.snapshot = next;
-  copyCloudTelemetry(next, snapshot);
-}
-
-void maybeFetchCloudTelemetry(const SentinelSettings& settings,
-                              UnifiSnapshot& snapshot) {
-  const uint32_t key = cloudKeyFingerprint(settings);
-  const String gatewayMac = normalizedMac(snapshot.gatewayMac);
-  const bool sameSource = cloudCache.keyFingerprint == key &&
-                          cloudCache.consoleHost == settings.consoleHost &&
-                          cloudCache.gatewayMac == gatewayMac;
-  const unsigned long retryInterval =
-      cloudCache.valid && cloudCache.snapshot.ispQualityValid
-          ? kCloudRefreshMs
-          : kCloudRetryMs;
-  const bool due = !sameSource || cloudCache.attemptedAtMs == 0 ||
-                   millis() - cloudCache.attemptedAtMs >= retryInterval;
-  if (due) refreshCloudTelemetry(settings, snapshot);
-  if (sameSource && cloudCache.valid) {
-    copyCloudTelemetry(cloudCache.snapshot, snapshot);
-  }
-}
-
 String enhancedConsoleHost(String host) {
   if (host.startsWith("[")) return host;
   const int colon = host.lastIndexOf(':');
@@ -545,6 +332,19 @@ void copyEnhancedTelemetry(const UnifiSnapshot& source,
   destination.enhancedStatsValid = source.enhancedStatsValid;
   destination.gatewayStoragePct = source.gatewayStoragePct;
   destination.gatewayTemperatureC = source.gatewayTemperatureC;
+  destination.ispIdentityValid = source.ispIdentityValid;
+  destination.ispQualityValid = source.ispQualityValid;
+  destination.wanStateValid = source.wanStateValid;
+  destination.wanPrimaryAlive = source.wanPrimaryAlive;
+  destination.wanSecondaryPresent = source.wanSecondaryPresent;
+  destination.wanSecondaryAlive = source.wanSecondaryAlive;
+  destination.ispAverageLatencyMs = source.ispAverageLatencyMs;
+  destination.ispMinimumLatencyMs = source.ispMinimumLatencyMs;
+  destination.ispMaximumLatencyMs = source.ispMaximumLatencyMs;
+  destination.ispUptimePct = source.ispUptimePct;
+  destination.ispName = source.ispName;
+  destination.secondaryIspName = source.secondaryIspName;
+  destination.ispMetricTimeMs = source.ispMetricTimeMs;
   destination.enhancedError = source.enhancedError;
 }
 
@@ -567,8 +367,29 @@ void maybeFetchEnhancedTelemetry(const SentinelSettings& settings,
       UnifiSnapshot next;
       next.gatewayStoragePct = response.document["storagePct"] | -1.0f;
       next.gatewayTemperatureC = response.document["temperatureC"] | -1.0f;
+      next.ispName = response.document["ispName"] | "";
+      next.secondaryIspName = response.document["secondaryIspName"] | "";
+      next.wanStateValid = response.document["wanAlive"].is<bool>();
+      next.wanPrimaryAlive = response.document["wanAlive"] | false;
+      next.wanSecondaryPresent =
+          response.document["secondaryWanPresent"] | false;
+      next.wanSecondaryAlive =
+          response.document["secondaryWanAlive"] | false;
+      next.ispAverageLatencyMs = static_cast<int16_t>(lroundf(
+          response.document["latencyAvgMs"] | -1.0f));
+      next.ispMinimumLatencyMs = static_cast<int16_t>(lroundf(
+          response.document["latencyMinMs"] | -1.0f));
+      next.ispMaximumLatencyMs = static_cast<int16_t>(lroundf(
+          response.document["latencyMaxMs"] | -1.0f));
+      next.ispUptimePct = response.document["wanUptime24hPct"] | -1.0f;
+      next.ispMetricTimeMs = response.document["metricTimeMs"] | 0ULL;
+      next.ispIdentityValid = !next.ispName.isEmpty();
+      next.ispQualityValid = next.wanStateValid ||
+                             next.ispAverageLatencyMs >= 0 ||
+                             next.ispUptimePct >= 0.0f;
       next.enhancedStatsValid = next.gatewayStoragePct >= 0.0f ||
-                                next.gatewayTemperatureC >= 0.0f;
+                                next.gatewayTemperatureC >= 0.0f ||
+                                next.ispIdentityValid || next.ispQualityValid;
       enhancedCache.valid = next.enhancedStatsValid;
       enhancedCache.keyFingerprint = key;
       enhancedCache.consoleHost = settings.consoleHost;
@@ -618,7 +439,6 @@ UnifiSnapshot unifiFetch(const SentinelSettings& settings) {
   snapshot.apiReachable = true;
   snapshot.httpStatus = 200;
   fetchGatewayStatistics(settings, snapshot);
-  maybeFetchCloudTelemetry(settings, snapshot);
   maybeFetchEnhancedTelemetry(settings, snapshot);
 
   snapshot.valid = true;

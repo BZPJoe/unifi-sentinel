@@ -7,7 +7,6 @@ namespace services {
 struct SentinelSettings {
   String consoleHost;
   String apiKey;
-  String siteManagerApiKey;
   String siteId;
   String enhancedToken;
   uint16_t pollSeconds = 5;
