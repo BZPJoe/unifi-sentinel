@@ -26,14 +26,14 @@ constexpr int kVerticalOffset = 4;
 // The approved HUD is drawn once. These small sprites cover only the exact
 // live fields, so later updates never repaint the rings or background artwork.
 constexpr int kStatusX = 66;
-constexpr int kStatusY = 88 + kVerticalOffset;
+constexpr int kStatusY = 89 + kVerticalOffset;
 constexpr int kStatusW = 108;
-constexpr int kStatusH = 22;
+constexpr int kStatusH = 16;
 
 constexpr int kHeartbeatX = 74;
-constexpr int kHeartbeatY = 107 + kVerticalOffset;
+constexpr int kHeartbeatY = 105 + kVerticalOffset;
 constexpr int kHeartbeatW = 92;
-constexpr int kHeartbeatH = 14;
+constexpr int kHeartbeatH = 13;
 constexpr unsigned long kHeartbeatFrameMs = 125UL;
 
 constexpr int kPacketRailX = 98;
@@ -62,12 +62,12 @@ constexpr int kNodeRadius = 50;
 constexpr int kCoreMaskRadius = 51;
 
 constexpr int kWanX = 66;
-constexpr int kWanY = 121 + kVerticalOffset;
+constexpr int kWanY = 118 + kVerticalOffset;
 constexpr int kWanW = 108;
-constexpr int kWanH = 15;
+constexpr int kWanH = 23;
 
 constexpr int kClientsX = 66;
-constexpr int kClientsY = 136 + kVerticalOffset;
+constexpr int kClientsY = 141 + kVerticalOffset;
 constexpr int kClientsW = 108;
 constexpr int kClientsH = 13;
 constexpr unsigned long kTelemetryDetailFrameMs = 3200UL;
@@ -213,7 +213,7 @@ void drawStatusField() {
   const char* state = statusText();
   prepareTextField(statusField, statusColor());
   statusField.setFont(&lgfx_fonts::Font2);
-  statusField.setTextSize(strlen(state) > 7 ? 0.82f : 1.05f);
+  statusField.setTextSize(strlen(state) > 7 ? 0.64f : 0.78f);
   statusField.drawString(state, kStatusW / 2, kStatusH / 2);
   maskFieldToCore(statusField, kStatusX, kStatusY, kStatusW, kStatusH);
   statusField.pushSprite(kStatusX, kStatusY, kSpriteTransparent);
@@ -359,13 +359,34 @@ void drawWanField() {
                          ? identity.c_str()
                          : (localError ? "LOCAL ERR" : "LOCAL WAIT");
   prepareTextField(wanField, localError ? kAmber : kCyanSoft);
-  if (identity.length() > 11) {
+  if (identity.length() > 11 && identity.indexOf(' ') > 0) {
+    int split = -1;
+    int bestDistance = 100;
+    for (int index = 1; index < static_cast<int>(identity.length()) - 1;
+         ++index) {
+      if (identity[index] != ' ') continue;
+      const int distance = abs(index - static_cast<int>(identity.length()) / 2);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        split = index;
+      }
+    }
+    String firstLine = identity.substring(0, split);
+    String secondLine = identity.substring(split + 1);
+    const size_t longest = std::max(firstLine.length(), secondLine.length());
     wanField.setFont(&lgfx_fonts::Font0);
+    wanField.setTextSize(longest > 14 ? 0.90f : 1.05f);
+    wanField.drawString(firstLine, kWanW / 2, 6);
+    wanField.drawString(secondLine, kWanW / 2, 17);
+  } else if (identity.length() > 11) {
+    wanField.setFont(&lgfx_fonts::Font0);
+    wanField.setTextSize(0.88f);
+    wanField.drawString(text, kWanW / 2, kWanH / 2);
   } else {
     wanField.setFont(&lgfx_fonts::Font2);
+    wanField.setTextSize(identity.length() > 8 ? 0.70f : 0.82f);
+    wanField.drawString(text, kWanW / 2, kWanH / 2);
   }
-  wanField.setTextSize(identity.length() > 15 ? 0.82f : 0.72f);
-  wanField.drawString(text, kWanW / 2, kWanH / 2);
   maskFieldToCore(wanField, kWanX, kWanY, kWanW, kWanH);
   wanField.pushSprite(kWanX, kWanY, kSpriteTransparent);
 }

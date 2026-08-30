@@ -37,7 +37,7 @@ def font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     return ImageFont.load_default()
 
 
-FONT_STATUS = font(17)
+FONT_STATUS = font(13)
 FONT_METRIC = font(11)
 FONT_CLIENTS = font(9)
 FONT_COUNT = font(16)
@@ -75,7 +75,7 @@ def heartbeat(draw: ImageDraw.ImageDraw, elapsed: float) -> None:
         phase = (x - 80) * 0.57 + elapsed * 4.0
         distance = abs(x - 120) / 46.4
         envelope = max(0.18, 1.0 - distance)
-        y = 118 + int(math.sin(phase) * 3.3 * envelope +
+        y = 115 + int(math.sin(phase) * 3.3 * envelope +
                       math.sin(phase * 2.47) * 1.12)
         points.append((x, y))
     draw.line(points, fill=GREEN, width=1)
@@ -149,19 +149,20 @@ def make_frame(base: Image.Image, frame: int, fps: int) -> Image.Image:
     upload_cycle = ("457K", "612K", "384K", "1.1M")
     rate_index = (frame // max(1, fps // 2)) % len(download_cycle)
 
-    clear_core_field(draw, (70, 92, 169, 113))
-    centered(draw, (120, 103), "NOMINAL", FONT_STATUS, GREEN)
-    clear_core_field(draw, (78, 111, 161, 124))
+    clear_core_field(draw, (66, 93, 174, 108))
+    centered(draw, (120, 101), "NOMINAL", FONT_STATUS, GREEN)
+    clear_core_field(draw, (74, 109, 166, 121))
     heartbeat(draw, elapsed)
-    clear_core_field(draw, (70, 125, 169, 139))
-    centered(draw, (120, 132), "COX COMM", FONT_METRIC, CYAN_SOFT)
-    clear_core_field(draw, (70, 140, 169, 152))
+    clear_core_field(draw, (66, 122, 174, 144))
+    centered(draw, (120, 127), "COX", FONT_METRIC, CYAN_SOFT)
+    centered(draw, (120, 138), "COMMUNICATIONS", FONT_METRIC, CYAN_SOFT)
+    clear_core_field(draw, (66, 145, 174, 157))
     detail = (
         f"{clients} CLIENTS",
         "DSK 13% TMP 59C",
         "LAT 7ms UP 100",
     )[detail_frame]
-    centered(draw, (120, 146), detail, FONT_CLIENTS, CYAN_SOFT)
+    centered(draw, (120, 151), detail, FONT_CLIENTS, CYAN_SOFT)
 
     draw.rectangle((0, 90, 43, 127), fill=CORE)
     centered(draw, (22, 99), "DL", FONT_SIDE_LABEL, CYAN_SOFT)
