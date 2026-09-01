@@ -1,6 +1,6 @@
 {
-  "version": "0.3.1",
-  "url": "https://github.com/BZPJoe/unifi-sentinel/releases/download/v0.3.1/unifi-sentinel-v0.3.1-app.bin",
-  "sha256": "ce401e6fec8bed9e82da8275c59f407be1aa2b0cedcf92dc34a7da15c5d82bd3",
-  "size": 1377728
+  "version": "0.3.2",
+  "url": "https://github.com/BZPJoe/unifi-sentinel/releases/download/v0.3.2/unifi-sentinel-v0.3.2-app.bin",
+  "sha256": "46421d0f27e65a0b3eb189e9b71b43df59f88d16407820ad6df3fdd68380f1cb",
+  "size": 1378816
 }
