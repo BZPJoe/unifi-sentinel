@@ -16,6 +16,7 @@ namespace services {
 namespace {
 
 constexpr uint32_t kHttpTimeoutMs = 15000;
+constexpr uint32_t kDownloadIdleTimeoutMs = 60000;
 constexpr uint32_t kClockTimeoutMs = 8000;
 constexpr size_t kManifestLimitBytes = 4096;
 constexpr size_t kDownloadBufferBytes = 1024;
@@ -246,12 +247,16 @@ GithubUpdateResult installFirmware(const Manifest& manifest) {
       lastDataMs = millis();
       continue;
     }
-    if ((!http.connected() && stream->available() == 0) ||
-        millis() - lastDataMs > kHttpTimeoutMs) {
+    // A GitHub release download passes through an HTTPS redirect. The remote
+    // socket can report disconnected while the ESP32 TLS layer is still
+    // decrypting buffered bytes, so connection state alone is not proof that
+    // the file ended early. Keep draining the stream until it is complete or
+    // no data has arrived for the full idle window.
+    if (millis() - lastDataMs > kDownloadIdleTimeoutMs) {
       writeOk = false;
       break;
     }
-    delay(1);
+    delay(5);
   }
 
   uint8_t digest[32];
@@ -261,7 +266,9 @@ GithubUpdateResult installFirmware(const Manifest& manifest) {
 
   if (!writeOk || received != manifest.size) {
     Update.abort();
-    return failure("GitHub firmware download was incomplete", true);
+    return failure("GitHub firmware stopped at " + String(received) + "/" +
+                       String(manifest.size) + " bytes",
+                   true);
   }
   if (!digestHex(digest).equalsIgnoreCase(manifest.sha256)) {
     Update.abort();
