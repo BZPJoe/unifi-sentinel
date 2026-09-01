@@ -50,7 +50,11 @@
     .system dt{color:#89969e;font-size:.71rem;font-weight:800;text-transform:uppercase}
     .system dd{color:#fff;font-size:.82rem}
     .update{color:var(--green)!important}
-    .foot{color:#69777e;font-size:.68rem;line-height:1.45;text-align:center}
+    .foot{margin:0 0 13px;color:#69777e;font-size:.68rem;line-height:1.45;text-align:center}
+    .project-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 9px;padding:3px 8px 0;color:#52636c;font-size:.68rem;letter-spacing:.025em;text-align:center}
+    .project-foot a{color:#6eacbf;text-decoration:none;border-bottom:1px solid #244955}
+    .project-foot a:hover,.project-foot a:focus{color:var(--cyan2);border-bottom-color:var(--cyan)}
+    .project-foot .dot{color:#30434c}
     @media(max-width:820px){.wrap{max-width:570px}.hero{display:block;text-align:center}.scope{margin:18px auto 0}.layout{grid-template-columns:1fr}.actions{grid-template-columns:1fr}}
   </style>
 </head>
@@ -85,7 +89,7 @@
           <h2>System</h2><p class="kicker">Connection and firmware information.</p>
           <dl class="system">
             <dt>Wi-Fi</dt><dd>Connected</dd><dt>IP address</dt><dd>DHCP assigned</dd>
-            <dt>Browser address</dt><dd>unifi-sentinel.local</dd><dt>Firmware</dt><dd>0.3.1</dd>
+            <dt>Browser address</dt><dd>unifi-sentinel.local</dd><dt>Firmware</dt><dd>0.3.2</dd>
             <dt>GitHub updates</dt><dd class="update">Firmware is current</dd>
             <dt>Telemetry path</dt><dd>Local LAN only</dd>
           </dl>
@@ -116,6 +120,7 @@
       <button class="danger" type="button">Factory reset display</button>
     </section>
     <p class="foot">Preview data only. Both local tokens are stored on the ESP32 and are never shown back in the browser. Telemetry stays on the LAN.</p>
+    <footer class="project-foot" aria-label="UniFi Sentinel project links"><span>UniFi Sentinel v0.3.2</span><span class="dot" aria-hidden="true">&bull;</span><a href="https://github.com/BZPJoe/unifi-sentinel">GitHub</a><span class="dot" aria-hidden="true">&bull;</span><a href="https://github.com/BZPJoe/unifi-sentinel#readme">Documentation</a><span class="dot" aria-hidden="true">&bull;</span><a href="https://github.com/BZPJoe/unifi-sentinel/issues/new/choose">Report an issue</a></footer>
   </main>
 </body>
 </html>

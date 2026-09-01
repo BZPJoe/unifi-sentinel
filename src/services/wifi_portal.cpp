@@ -117,7 +117,11 @@ button.danger{color:#210606!important;background:linear-gradient(145deg,#ffd8d4,
 .system dd{color:#fff;font-size:.82rem}
 .actions{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
 .actions .button,.actions button{margin-top:0}
-.foot{color:#69777e;font-size:.68rem;line-height:1.45;text-align:center}
+.foot{margin:0 0 13px;color:#69777e;font-size:.68rem;line-height:1.45;text-align:center}
+.project-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 9px;padding:3px 8px 0;color:#52636c;font-size:.68rem;letter-spacing:.025em;text-align:center}
+.project-foot a{color:#6eacbf;text-decoration:none;border-bottom:1px solid #244955}
+.project-foot a:hover,.project-foot a:focus{color:var(--cyan2);border-bottom-color:var(--cyan)}
+.project-foot .dot{color:#30434c}
 .portal-back{position:sticky;top:12px;z-index:10;display:block;width:100%;padding:12px 14px;margin:0 0 18px;color:#050708!important;background:linear-gradient(145deg,#fff,#9ba4a9 46%,#eef1f2 72%,#6e777d);border:1px solid #f5f7f8;border-radius:8px;font-size:.86rem;font-weight:900;letter-spacing:.05em;text-align:center;text-decoration:none;text-transform:uppercase;text-shadow:0 1px 0 #fff;box-shadow:inset 0 1px 0 #fff,0 6px 17px #000}
 .subpage-hero{position:relative;overflow:hidden;display:grid;grid-template-columns:1fr 68px;gap:15px;align-items:center;padding:18px;margin:0 0 20px;border:1px solid #68737a;border-radius:13px;background:linear-gradient(145deg,#20272b,#070a0c 58%,#141a1e);box-shadow:0 16px 42px #000,inset 0 1px 0 #5d6870}
 .subpage-hero img{display:block;width:100%;max-width:300px;height:auto;filter:drop-shadow(0 5px 10px #000)}
@@ -153,24 +157,30 @@ document.addEventListener('DOMContentLoaded',function(){
 )js";
 
 constexpr char kCustomHead[] =
-    "<link rel='stylesheet' href='/sentinel-ui.css?v=3'>"
-    "<script defer src='/sentinel-ui.js?v=3'></script>";
+    "<link rel='stylesheet' href='/sentinel-ui.css?v=4'>"
+    "<script defer src='/sentinel-ui.js?v=4'></script>";
 
 constexpr char kPageStart[] = R"html(<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <meta name="format-detection" content="telephone=no"><title>UniFi Sentinel</title>
-<link rel="stylesheet" href="/sentinel-ui.css?v=3"><script defer src="/sentinel-ui.js?v=3"></script></head><body><main class="wrap">
+<link rel="stylesheet" href="/sentinel-ui.css?v=4"><script defer src="/sentinel-ui.js?v=4"></script></head><body><main class="wrap">
 <section class="hero"><img class="hero-logo" src="/horton-logo.png" width="360" height="120" alt="Horton Systems"><h1>UniFi Sentinel</h1>
 <p>Network Operations Display</p><div class="scope" aria-hidden="true"></div></section>
 )html";
 
-constexpr char kPageEnd[] = R"html(
+constexpr char kPageEndBeforeVersion[] = R"html(
 <section class="card"><h2>Device controls</h2><p class="kicker">Network and recovery controls for this display.</p>
 <div class="actions"><a class="button" href="/wifi">Configure Wi-Fi</a>
 <form action="/sentinel/refresh" method="post"><button type="submit">Refresh now</button></form>
 <form action="/sentinel/update-check" method="post"><button type="submit">Check updates</button></form></div>
 <form action="/sentinel/reset" method="post" onsubmit="return confirm('Erase Wi-Fi and Sentinel settings?')"><button class="danger" type="submit">Factory reset display</button></form></section>
 <p class="foot">The local API and Enhanced UDM tokens are stored only on this ESP32 and are never shown back in the browser. Telemetry stays on your LAN.</p>
+<footer class="project-foot" aria-label="UniFi Sentinel project links"><span>UniFi Sentinel v)html";
+
+constexpr char kPageEndAfterVersion[] = R"html(</span><span class="dot" aria-hidden="true">&bull;</span>
+<a href="https://github.com/BZPJoe/unifi-sentinel" target="_blank" rel="noopener">GitHub</a><span class="dot" aria-hidden="true">&bull;</span>
+<a href="https://github.com/BZPJoe/unifi-sentinel#readme" target="_blank" rel="noopener">Documentation</a><span class="dot" aria-hidden="true">&bull;</span>
+<a href="https://github.com/BZPJoe/unifi-sentinel/issues/new/choose" target="_blank" rel="noopener">Report an issue</a></footer>
 </main><script>
 async function updateStatus(){try{const r=await fetch('/sentinel/status',{cache:'no-store'});const s=await r.json();
 document.getElementById('health').textContent=s.health;document.getElementById('health').className=s.health==='NOMINAL'?'':'warn';
@@ -390,7 +400,11 @@ void sendHomePage() {
   system += "<dt>Telemetry path</dt><dd>Local LAN only</dd>";
   system += "</dl></section>";
   manager.server->sendContent(system);
-  manager.server->sendContent_P(kPageEnd, sizeof(kPageEnd) - 1);
+  manager.server->sendContent_P(kPageEndBeforeVersion,
+                                sizeof(kPageEndBeforeVersion) - 1);
+  manager.server->sendContent(String(config::kFirmwareVersion));
+  manager.server->sendContent_P(kPageEndAfterVersion,
+                                sizeof(kPageEndAfterVersion) - 1);
   manager.server->sendContent("");
 }
 
