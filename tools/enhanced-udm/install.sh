@@ -7,6 +7,10 @@ TOKEN_FILE="${INSTALL_DIR}/token"
 BRIDGE_FILE="${INSTALL_DIR}/sentinel_bridge.py"
 SERVICE_FILE="/etc/systemd/system/unifi-sentinel-telemetry.service"
 NGINX_FILE="/data/unifi-core/config/http/site-sentinel-telemetry.conf"
+PERSISTENT_NGINX_FILE="${INSTALL_DIR}/site-sentinel-telemetry.conf"
+LISTENER_GUARD_FILE="${INSTALL_DIR}/ensure_listener.sh"
+LISTENER_SERVICE_FILE="/etc/systemd/system/unifi-sentinel-listener.service"
+LISTENER_TIMER_FILE="/etc/systemd/system/unifi-sentinel-listener.timer"
 PRINT_TOKEN=1
 
 if [ "${1:-}" = "--no-print-token" ]; then
@@ -21,7 +25,7 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
-for command_name in curl python3 systemctl nginx install; do
+for command_name in cmp curl grep install nginx python3 ss systemctl; do
   if ! command -v "${command_name}" >/dev/null 2>&1; then
     echo "Required command is missing: ${command_name}" >&2
     exit 1
@@ -66,11 +70,18 @@ stage_file() {
 stage_file sentinel_bridge.py
 stage_file unifi-sentinel-telemetry.service
 stage_file site-sentinel-telemetry.conf
+stage_file ensure_listener.sh
+stage_file unifi-sentinel-listener.service
+stage_file unifi-sentinel-listener.timer
 python3 -m py_compile "${TEMP_DIR}/sentinel_bridge.py"
+sh -n "${TEMP_DIR}/ensure_listener.sh"
 
 mkdir -p "${INSTALL_DIR}"
 chmod 700 "${INSTALL_DIR}"
 install -m 0755 "${TEMP_DIR}/sentinel_bridge.py" "${BRIDGE_FILE}"
+install -m 0755 "${TEMP_DIR}/ensure_listener.sh" "${LISTENER_GUARD_FILE}"
+install -m 0644 "${TEMP_DIR}/site-sentinel-telemetry.conf" \
+  "${PERSISTENT_NGINX_FILE}"
 
 if [ ! -s "${TOKEN_FILE}" ]; then
   umask 077
@@ -87,6 +98,10 @@ chmod 600 "${TOKEN_FILE}"
 
 install -m 0644 "${TEMP_DIR}/unifi-sentinel-telemetry.service" \
   "${SERVICE_FILE}"
+install -m 0644 "${TEMP_DIR}/unifi-sentinel-listener.service" \
+  "${LISTENER_SERVICE_FILE}"
+install -m 0644 "${TEMP_DIR}/unifi-sentinel-listener.timer" \
+  "${LISTENER_TIMER_FILE}"
 
 HAD_NGINX_FILE=0
 if [ -f "${NGINX_FILE}" ]; then
@@ -109,6 +124,8 @@ systemctl daemon-reload
 systemctl enable unifi-sentinel-telemetry.service
 systemctl restart unifi-sentinel-telemetry.service
 systemctl reload nginx
+systemctl enable --now unifi-sentinel-listener.timer
+systemctl start unifi-sentinel-listener.service
 
 TOKEN="$(cat "${TOKEN_FILE}")"
 ATTEMPT=0

@@ -148,13 +148,16 @@ sh /tmp/install-unifi-sentinel.sh
 
 The installer creates or preserves a 256-bit random token, installs a
 locked-down local service, verifies the authenticated response, and prints the
-token once. Paste that value into **Enhanced UDM bridge token** on the Sentinel
-settings page. Never publish or reuse it.
+token once. It also installs a one-minute listener guard that automatically
+repairs the local HTTPS endpoint if UniFi OS regenerates its nginx configuration
+during an update. Paste the token into **Enhanced UDM bridge token** on the
+Sentinel settings page. Never publish or reuse it.
 
 This bridge uses an internal UniFi OS telemetry source and is therefore
 optional and unsupported by Ubiquiti. It has been verified on a UDM Pro Max running
-UniFi OS 5.1.132. A UniFi OS upgrade may require rerunning the installer; the
-token under `/data` is preserved. See the
+UniFi OS 5.1.132. The listener guard repairs the common post-upgrade nginx reset
+automatically; if an upgrade removes the systemd units, rerun the installer.
+The token under `/data` is preserved. See the
 [complete Enhanced UDM guide](tools/enhanced-udm/README.md) for verification,
 upgrade, and removal instructions.
 

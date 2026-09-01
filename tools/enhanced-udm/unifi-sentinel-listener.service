@@ -1,0 +1,15 @@
+[Unit]
+Description=Restore the UniFi Sentinel HTTPS telemetry listener
+After=network-online.target unifi-sentinel-telemetry.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/data/sentinel-telemetry/ensure_listener.sh
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadOnlyPaths=/data/sentinel-telemetry

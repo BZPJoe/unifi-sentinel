@@ -4,6 +4,8 @@ set -eu
 INSTALL_DIR="/data/sentinel-telemetry"
 SERVICE_FILE="/etc/systemd/system/unifi-sentinel-telemetry.service"
 NGINX_FILE="/data/unifi-core/config/http/site-sentinel-telemetry.conf"
+LISTENER_SERVICE_FILE="/etc/systemd/system/unifi-sentinel-listener.service"
+LISTENER_TIMER_FILE="/etc/systemd/system/unifi-sentinel-listener.timer"
 PURGE=0
 
 if [ "${1:-}" = "--purge" ]; then
@@ -18,8 +20,12 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
+systemctl disable --now unifi-sentinel-listener.timer 2>/dev/null || true
+systemctl stop unifi-sentinel-listener.service 2>/dev/null || true
 systemctl disable --now unifi-sentinel-telemetry.service 2>/dev/null || true
 rm -f "${SERVICE_FILE}"
+rm -f "${LISTENER_SERVICE_FILE}"
+rm -f "${LISTENER_TIMER_FILE}"
 rm -f "${NGINX_FILE}"
 systemctl daemon-reload
 

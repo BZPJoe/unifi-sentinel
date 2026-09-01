@@ -38,8 +38,10 @@ The installer:
 5. Adds an authenticated HTTPS endpoint on port `9445` using the console's
    existing certificate.
 6. Tests the nginx configuration and restores the previous file on failure.
-7. Verifies the authenticated telemetry response.
-8. Prints the token once so it can be pasted into **Enhanced UDM token** on the
+7. Enables a small one-minute guard that automatically restores the HTTPS
+   listener if UniFi OS regenerates its nginx configuration during an update.
+8. Verifies the authenticated telemetry response.
+9. Prints the token once so it can be pasted into **Enhanced UDM token** on the
    Sentinel settings page.
 
 The token is stored at `/data/sentinel-telemetry/token` with root-only
@@ -58,9 +60,11 @@ if appropriate.
 
 ## UniFi OS upgrades
 
-Files under `/data` normally persist, including the token. A UniFi OS upgrade
-may remove the systemd unit under `/etc`; rerun the installer after an upgrade
-if enhanced UDM or ISP values stop updating. The same token is preserved.
+Files under `/data` normally persist, including the token and a protected copy
+of the HTTPS listener configuration. The listener guard checks once per minute
+and automatically restores that configuration after UniFi OS regenerates its
+nginx files. If an upgrade removes the systemd units themselves, rerun the
+installer; the same token is preserved.
 
 ## Uninstall
 
