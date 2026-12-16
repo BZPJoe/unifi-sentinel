@@ -5,7 +5,9 @@
 namespace services {
 
 struct GithubUpdateResult {
+  // A completed check can still contain an invalid manifest.
   bool checked = false;
+  bool manifestValidated = false;
   bool updateFound = false;
   String message;
 };

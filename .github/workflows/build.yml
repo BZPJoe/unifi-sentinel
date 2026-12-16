@@ -20,5 +20,7 @@ jobs:
         run: python -m pip install "platformio>=6.1,<7"
       - name: Compile
         run: pio run
+      - name: Test OTA updater
+        run: bash tests/ota/run.sh
       - name: Build complete flash image
         run: pio run -t merge

@@ -17,8 +17,14 @@ Thanks for helping improve UniFi Sentinel.
 
 ```sh
 pio run
+bash tests/ota/run.sh
 pio run -t merge
 ```
+
+The host OTA tests use the ArduinoJson headers installed by `pio run`, a
+C++17 compiler, and OpenSSL development files (`libssl-dev` on Ubuntu or
+`brew install openssl@3` on macOS). They simulate HTTP, flash, and restart
+operations without contacting a device.
 
 If display artwork changed, regenerate and inspect the preview assets:
 
