@@ -9,6 +9,7 @@
 #include <time.h>
 
 #include <algorithm>
+#include <array>
 
 #include "config.h"
 
@@ -71,7 +72,10 @@ qCG76UeXlImldCBteU/IvZNeWBj7LRoAasm4PdCkT0RHlAFWovgzJQxC36oCMB3q
 -----END CERTIFICATE-----
 )pem";
 
+using Version = std::array<uint32_t, 3>;
+
 struct Manifest {
+  Version parts{};
   String version;
   String url;
   String sha256;
@@ -96,29 +100,22 @@ bool ensureClock() {
   return time(nullptr) > 1700000000;
 }
 
-int nextVersionPart(const String& version, int& position) {
-  while (position < static_cast<int>(version.length()) &&
-         (version[position] < '0' || version[position] > '9')) {
-    ++position;
+// Match the MAJOR.MINOR.PATCH format emitted by create_release_manifest.py.
+bool parseVersion(const String& version, Version& parts) {
+  size_t pos = 0;
+  for (size_t i = 0; i < parts.size(); ++i) {
+    if (i && (pos >= version.length() || version[pos++] != '.')) return false;
+    const size_t start = pos;
+    uint32_t value = 0;
+    while (pos < version.length() && version[pos] >= '0' && version[pos] <= '9') {
+      const uint32_t digit = version[pos++] - '0';
+      if (value > (UINT32_MAX - digit) / 10) return false;
+      value = value * 10 + digit;
+    }
+    if (pos == start) return false;
+    parts[i] = value;
   }
-  int value = 0;
-  while (position < static_cast<int>(version.length()) &&
-         version[position] >= '0' && version[position] <= '9') {
-    value = value * 10 + (version[position] - '0');
-    ++position;
-  }
-  return value;
-}
-
-bool versionIsNewer(const String& candidate, const String& current) {
-  int candidatePosition = 0;
-  int currentPosition = 0;
-  for (int part = 0; part < 3; ++part) {
-    const int candidatePart = nextVersionPart(candidate, candidatePosition);
-    const int currentPart = nextVersionPart(current, currentPosition);
-    if (candidatePart != currentPart) return candidatePart > currentPart;
-  }
-  return false;
+  return pos == version.length();
 }
 
 String digestHex(const uint8_t digest[32]) {
@@ -132,13 +129,41 @@ String digestHex(const uint8_t digest[32]) {
   return output;
 }
 
-bool validManifest(const Manifest& manifest) {
-  const String expectedPrefix =
+bool validManifest(Manifest& manifest) {
+  if (!parseVersion(manifest.version, manifest.parts) ||
+      manifest.size == 0 || manifest.size > ESP.getFreeSketchSpace() ||
+      manifest.sha256.length() != 64) {
+    return false;
+  }
+  for (size_t i = 0; i < 64; ++i) {
+    const char c = manifest.sha256[i];
+    if (!(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'f')) return false;
+  }
+  // Only the application image for this release belongs in an OTA slot.
+  const String expectedUrl =
       "https://github.com/" + String(config::kGithubOwner) + "/" +
-      config::kGithubRepo + "/releases/download/";
-  return !manifest.version.isEmpty() && manifest.url.startsWith(expectedPrefix) &&
-         manifest.sha256.length() == 64 && manifest.size > 0;
+      config::kGithubRepo + "/releases/download/v" + manifest.version +
+      "/unifi-sentinel-v" + manifest.version + "-app.bin";
+  return !expectedUrl.isEmpty() && manifest.url == expectedUrl;
 }
+
+// ArduinoJson stops at the first complete object. Keep the cursor so a
+// second object or trailing garbage cannot be silently ignored.
+struct ManifestReader {
+  const String& body;
+  size_t pos;
+
+  int read() {
+    return pos < body.length() ? static_cast<unsigned char>(body[pos++]) : -1;
+  }
+
+  bool onlyWhitespaceLeft() {
+    for (int c = read(); c != -1; c = read()) {
+      if (c != ' ' && c != '\t' && c != '\r' && c != '\n') return false;
+    }
+    return true;
+  }
+};
 
 GithubUpdateResult loadManifest(Manifest& manifest) {
   WiFiClientSecure tls;
@@ -172,27 +197,39 @@ GithubUpdateResult loadManifest(Manifest& manifest) {
     return failure("GitHub update manifest is too large", true);
   }
 
+  if (contentLength >= 0 && payload.length() != static_cast<size_t>(contentLength)) {
+    return failure("GitHub update manifest is incomplete", true);
+  }
+
   JsonDocument document;
-  const DeserializationError error = deserializeJson(document, payload);
+  ManifestReader reader{payload, 0};
+  if (deserializeJson(document, reader) || !reader.onlyWhitespaceLeft()) {
+    return failure("GitHub update manifest is invalid", true);
+  }
   payload.clear();
-  if (error) return failure("GitHub update manifest is invalid", true);
 
   manifest.version = document["version"] | "";
   manifest.url = document["url"] | "";
   manifest.sha256 = document["sha256"] | "";
   manifest.sha256.toLowerCase();
-  manifest.size = document["size"] | 0;
-  if (!validManifest(manifest)) {
+  manifest.size = document["size"].as<uint32_t>();
+  // Reject non-integer sizes and JSON strings truncated at an embedded NUL.
+  if (!document["size"].is<uint32_t>() ||
+      document["version"].as<JsonString>().size() != manifest.version.length() ||
+      document["url"].as<JsonString>().size() != manifest.url.length() ||
+      document["sha256"].as<JsonString>().size() != manifest.sha256.length() ||
+      !validManifest(manifest)) {
     return failure("GitHub update manifest failed validation", true);
   }
 
   GithubUpdateResult result;
   result.checked = true;
+  result.manifestValidated = true;
   result.message = "GitHub manifest checked";
   return result;
 }
 
-GithubUpdateResult installFirmware(const Manifest& manifest) {
+String installFirmware(const Manifest& manifest) {
   WiFiClientSecure tls;
   tls.setCACert(kGithubRootCAs);
   tls.setTimeout(kHttpTimeoutMs / 1000);
@@ -204,45 +241,48 @@ GithubUpdateResult installFirmware(const Manifest& manifest) {
   http.setRedirectLimit(6);
   http.setUserAgent("UniFi-Sentinel/" + String(config::kFirmwareVersion));
   if (!http.begin(tls, manifest.url)) {
-    return failure("Could not open the GitHub firmware download", true);
+    return "Could not open the GitHub firmware download";
   }
 
   const int status = http.GET();
   if (status != HTTP_CODE_OK) {
     http.end();
-    return failure("GitHub firmware returned HTTP " + String(status), true);
+    return "GitHub firmware returned HTTP " + String(status);
   }
   const int contentLength = http.getSize();
-  if (contentLength > 0 && static_cast<size_t>(contentLength) != manifest.size) {
+  if (contentLength >= 0 && static_cast<size_t>(contentLength) != manifest.size) {
     http.end();
-    return failure("GitHub firmware size does not match the manifest", true);
+    return "GitHub firmware size does not match the manifest";
+  }
+  WiFiClient* stream = http.getStreamPtr();
+  if (!stream) {
+    http.end();
+    return "GitHub firmware stream unavailable";
   }
   if (!Update.begin(manifest.size, U_FLASH)) {
     const String message = "OTA could not start: " + String(Update.errorString());
     http.end();
-    return failure(message, true);
+    return message;
   }
 
   mbedtls_sha256_context sha;
   mbedtls_sha256_init(&sha);
-  mbedtls_sha256_starts_ret(&sha, 0);
-
-  WiFiClient* stream = http.getStreamPtr();
+  bool hashOk = mbedtls_sha256_starts_ret(&sha, 0) == 0;
   uint8_t buffer[kDownloadBufferBytes];
   size_t received = 0;
   unsigned long lastDataMs = millis();
   bool writeOk = true;
-  while (received < manifest.size) {
-    const size_t available = stream->available();
+  while (hashOk && received < manifest.size) {
+    const int available = stream->available();
     if (available > 0) {
-      const size_t wanted =
-          std::min(available, std::min(sizeof(buffer), manifest.size - received));
+      const size_t wanted = std::min(
+          {static_cast<size_t>(available), sizeof(buffer), manifest.size - received});
       const int count = stream->readBytes(buffer, wanted);
       if (count <= 0 || Update.write(buffer, count) != static_cast<size_t>(count)) {
         writeOk = false;
         break;
       }
-      mbedtls_sha256_update_ret(&sha, buffer, count);
+      hashOk = mbedtls_sha256_update_ret(&sha, buffer, count) == 0;
       received += count;
       lastDataMs = millis();
       continue;
@@ -260,33 +300,34 @@ GithubUpdateResult installFirmware(const Manifest& manifest) {
   }
 
   uint8_t digest[32];
-  mbedtls_sha256_finish_ret(&sha, digest);
+  hashOk = hashOk && mbedtls_sha256_finish_ret(&sha, digest) == 0;
   mbedtls_sha256_free(&sha);
   http.end();
 
+  if (!hashOk) {
+    Update.abort();
+    return "GitHub firmware SHA-256 calculation failed";
+  }
   if (!writeOk || received != manifest.size) {
     Update.abort();
-    return failure("GitHub firmware stopped at " + String(received) + "/" +
-                       String(manifest.size) + " bytes",
-                   true);
+    return "GitHub firmware stopped at " + String(received) + "/" +
+           String(manifest.size) + " bytes";
   }
   if (!digestHex(digest).equalsIgnoreCase(manifest.sha256)) {
     Update.abort();
-    return failure("GitHub firmware checksum did not match", true);
+    return "GitHub firmware checksum did not match";
   }
   if (!Update.end()) {
-    return failure("OTA validation failed: " + String(Update.errorString()),
-                   true);
+    const String message = "OTA validation failed: " + String(Update.errorString());
+    Update.abort();
+    return message;
   }
 
-  GithubUpdateResult result;
-  result.checked = true;
-  result.updateFound = true;
-  result.message = "Installed v" + manifest.version + "; restarting";
-  Serial.println(result.message);
+  const String message = "Installed v" + manifest.version + "; restarting";
+  Serial.println(message);
   delay(500);
   ESP.restart();
-  return result;
+  return message;
 }
 
 }  // namespace
@@ -301,17 +342,24 @@ GithubUpdateResult githubUpdaterCheckAndInstall() {
 
   Manifest manifest;
   GithubUpdateResult result = loadManifest(manifest);
-  if (!result.checked) return result;
-  if (!versionIsNewer(manifest.version, config::kFirmwareVersion)) {
+  if (!result.manifestValidated) return result;
+
+  Version current{};
+  if (!parseVersion(config::kFirmwareVersion, current)) {
+    result.message = "Installed firmware version is invalid";
+    return result;
+  }
+  if (manifest.parts <= current) {
     result.message = "Firmware is current (v" +
                      String(config::kFirmwareVersion) + ")";
     return result;
   }
 
-  result.updateFound = true;
   Serial.printf("GitHub update available: %s -> %s\n",
                 config::kFirmwareVersion, manifest.version.c_str());
-  return installFirmware(manifest);
+  result.updateFound = true;
+  result.message = installFirmware(manifest);
+  return result;
 }
 
 }  // namespace services
